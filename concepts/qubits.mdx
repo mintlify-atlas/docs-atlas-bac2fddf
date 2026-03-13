@@ -1,0 +1,389 @@
+---
+title: Qubits
+description: Understanding qubit abstractions and operations in Bloqade Circuit
+---
+
+## Overview
+
+In Bloqade Circuit, qubits are the fundamental quantum resources that represent quantum states. The framework provides a flexible qubit abstraction that works across different backends (simulators, emitters, and hardware devices).
+
+## Qubit Type
+
+The base `Qubit` class serves as the abstract representation of quantum bits:
+
+```python
+from bloqade.types import Qubit, QubitType
+
+class Qubit(ABC):
+    """Runtime representation of a qubit.
+    
+    This is the base class of more specific qubit types, such as
+    a reference to a piece of quantum register in some quantum register
+    dialects.
+    """
+    pass
+```
+
+The `QubitType` is the corresponding Kirin type used in the type system for compile-time type checking.
+
+<Note>
+`Qubit` is an abstract base class. Concrete implementations vary by backend (PyQrack, Stim, Cirq, etc.).
+</Note>
+
+## Qubit Allocation
+
+Bloqade provides multiple ways to allocate qubits in your quantum kernels:
+
+### Single Qubit Allocation
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def single_qubit_example():
+    # Allocate a single qubit
+    q = squin.new()
+    return q
+```
+
+This uses the `New` statement from the qubit dialect:
+
+```python
+@statement(dialect=dialect)
+class New(ir.Statement):
+    traits = frozenset({lowering.FromPythonCall()})
+    result: ir.ResultValue = info.result(QubitType)
+```
+
+### Multiple Qubit Allocation
+
+```python
+@squin.kernel
+def multi_qubit_example():
+    # Allocate 5 qubits
+    qubits = squin.qalloc(5)
+    return qubits
+```
+
+The `qalloc` function returns an `IList` (immutable list) of qubits that can be indexed and sliced:
+
+```python
+@squin.kernel
+def qubit_indexing():
+    q = squin.qalloc(10)
+    
+    # Access individual qubits
+    first = q[0]
+    fifth = q[4]
+    
+    # Slice qubits
+    subset = q[2:5]  # qubits 2, 3, 4
+    
+    return q
+```
+
+## Backend-Specific Qubit Types
+
+### PyQrack Qubits
+
+When using PyQrack simulators, qubits are represented as `PyQrackQubit` objects:
+
+```python
+from bloqade.pyqrack import PyQrackQubit, QubitState
+
+class PyQrackQubit:
+    addr: int  # Physical address in simulator
+    sim_reg: QrackSimulator  # Reference to simulator
+    state: QubitState  # Active or Lost
+```
+
+Example usage:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def get_qubits():
+    return squin.qalloc(3)
+
+sim = StackMemorySimulator(min_qubits=3)
+result = sim.run(get_qubits)
+
+# result is an IList of PyQrackQubit objects
+qubit = result[0]
+print(f"Qubit address: {qubit.addr}")
+print(f"Qubit active: {qubit.is_active()}")
+```
+
+### Cirq Qubits
+
+When emitting to Cirq, Bloqade qubits are mapped to Cirq qubit objects:
+
+```python
+import cirq
+
+# Qubits are mapped to LineQubits by default
+cirq_qubit = cirq.LineQubit(index)
+
+# Or custom qubits can be provided
+custom_qubits = [cirq.GridQubit(0, 0), cirq.GridQubit(0, 1)]
+```
+
+## Qubit Operations
+
+### Measurement
+
+Measure qubits to obtain classical results:
+
+```python
+@squin.kernel
+def measure_example():
+    q = squin.qalloc(3)
+    
+    # Apply gates
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    
+    # Measure single qubit
+    m0 = squin.qubit.measure(q[0])
+    
+    # Measure multiple qubits
+    measurements = squin.broadcast.measure(q)
+    
+    return measurements
+```
+
+The `Measure` statement is defined as:
+
+```python
+@statement(dialect=dialect)
+class Measure(ir.Statement):
+    qubits: ir.SSAValue = info.argument(ilist.IListType[QubitType, Len])
+    result: ir.ResultValue = info.result(ilist.IListType[MeasurementResultType, Len])
+```
+
+<Info>
+Measurement returns `MeasurementResult` objects, not qubits. The measurement collapses the quantum state.
+</Info>
+
+### Measurement Predicates
+
+Check measurement outcomes:
+
+```python
+@squin.kernel
+def check_measurement():
+    q = squin.qalloc(1)
+    squin.x(q[0])  # Flip to |1>
+    
+    m = squin.qubit.measure(q[0])
+    
+    # Check if measured |0>
+    if squin.is_zero(m):
+        return 0
+    
+    # Check if measured |1>
+    if squin.is_one(m):
+        return 1
+    
+    # Check if qubit was lost (noise models)
+    if squin.is_lost(m):
+        return -1
+```
+
+Available predicates:
+- `IsZero`: Check if measurement is |0>
+- `IsOne`: Check if measurement is |1>
+- `IsLost`: Check if qubit was lost (for realistic noise)
+
+### Reset
+
+Reset qubits to the |0> state:
+
+```python
+@squin.kernel
+def reset_example():
+    q = squin.qalloc(2)
+    
+    # Apply operations
+    squin.x(q[0])
+    squin.h(q[1])
+    
+    # Reset to |0>
+    squin.reset(q)
+    
+    return squin.broadcast.measure(q)
+```
+
+The reset operation:
+1. Measures the qubit (without returning the result)
+2. Applies an X gate if the result was |1>
+3. Returns the qubit to |0>
+
+```python
+@statement(dialect=dialect)
+class Reset(ir.Statement):
+    qubits: ir.SSAValue = info.argument(ilist.IListType[QubitType, types.Any])
+```
+
+## Qubit Identifiers
+
+### Qubit IDs
+
+Retrieve the physical index of qubits:
+
+```python
+@squin.kernel
+def qubit_id_example():
+    q = squin.qalloc(5)
+    
+    # Get qubit ID (physical index)
+    qid = squin.qubit.get_qubit_id(q[0])
+    
+    # IDs are integers
+    return qid
+```
+
+The `QubitId` statement:
+
+```python
+@statement(dialect=dialect)
+class QubitId(ir.Statement):
+    traits = frozenset({lowering.FromPythonCall(), ir.Pure()})
+    qubits: ir.SSAValue = info.argument(ilist.IListType[QubitType, Len])
+    result: ir.ResultValue = info.result(ilist.IListType[types.Int, Len])
+```
+
+<Note>
+Qubit IDs are pure operations - they don't modify quantum state and can be optimized by the compiler.
+</Note>
+
+### Measurement IDs
+
+Track measurement operations:
+
+```python
+@squin.kernel
+def measurement_id_example():
+    q = squin.qalloc(3)
+    
+    # First measurement
+    m1 = squin.broadcast.measure(q)
+    squin.reset(q)
+    
+    # Second measurement
+    m2 = squin.broadcast.measure(q)
+    
+    # Get measurement IDs
+    mid1 = squin.qubit.get_measurement_id(m1[0])
+    mid2 = squin.qubit.get_measurement_id(m2[0])
+    
+    # mid1 and mid2 will be different
+    return mid2 - mid1
+```
+
+```python
+@statement(dialect=dialect)
+class MeasurementId(ir.Statement):
+    traits = frozenset({lowering.FromPythonCall(), ir.Pure()})
+    measurements: ir.SSAValue = info.argument(ilist.IListType[MeasurementResultType, Len])
+    result: ir.ResultValue = info.result(ilist.IListType[types.Int, Len])
+```
+
+## Working with Qubit Lists
+
+Bloqade uses `IList` (immutable lists) for collections of qubits:
+
+```python
+from kirin.dialects.ilist import IList
+
+@squin.kernel
+def list_operations():
+    q = squin.qalloc(5)
+    
+    # q is an IList[Qubit, 5]
+    # Supports indexing, slicing, iteration
+    
+    first_three = q[0:3]
+    last_two = q[3:5]
+    
+    # Apply operation to subset
+    squin.h(first_three[0])
+    
+    return q
+```
+
+### Broadcasting Operations
+
+Many operations can be broadcast across qubit lists:
+
+```python
+@squin.kernel
+def broadcast_example():
+    q = squin.qalloc(5)
+    
+    # Measure all qubits at once
+    measurements = squin.broadcast.measure(q)
+    
+    # measurements is IList[MeasurementResult, 5]
+    return measurements
+```
+
+## Advanced: Quantum State Access
+
+With PyQrack simulators, you can access the underlying quantum state:
+
+```python
+from bloqade.pyqrack import StackMemorySimulator
+from pyqrack.pauli import Pauli
+
+@squin.kernel
+def bell_state():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return q
+
+sim = StackMemorySimulator(min_qubits=2)
+qubits = sim.run(bell_state)
+
+# Get state vector
+ket = sim.state_vector(bell_state)
+
+# Compute Pauli expectation values
+expectation = sim.pauli_expectation([Pauli.PauliZ, Pauli.PauliZ], qubits)
+
+# Get reduced density matrix
+rdm = sim.reduced_density_matrix(qubits)
+```
+
+<Warning>
+Direct state access is only available for simulator devices. This information is not accessible on real quantum hardware.
+</Warning>
+
+## Best Practices
+
+<AccordionGroup>
+<Accordion title="Allocate qubits early">
+Allocate all qubits at the beginning of your kernel for better memory management and analysis.
+</Accordion>
+
+<Accordion title="Use broadcast operations">
+When applying the same operation to multiple qubits, use broadcast operations for cleaner code and better optimization.
+</Accordion>
+
+<Accordion title="Track measurement IDs for complex circuits">
+In circuits with multiple measurement rounds, use measurement IDs to track which measurement corresponds to which round.
+</Accordion>
+
+<Accordion title="Reset instead of reallocating">
+Use `squin.reset()` to reuse qubits instead of allocating new ones when possible.
+</Accordion>
+</AccordionGroup>
+
+## See Also
+
+- [Circuits](/concepts/circuits) - Learn about circuit structure and compilation
+- [Devices](/concepts/devices) - Understand how qubits are managed by different devices
+- [Tasks](/concepts/tasks) - Explore how qubit operations are executed

@@ -1,0 +1,432 @@
+---
+title: 'Task'
+description: 'Task interfaces for quantum kernel execution in Bloqade Circuit'
+---
+
+The task module defines abstract task types that represent quantum kernel executions. Tasks are created by devices and provide methods to execute kernels and retrieve results.
+
+## Class Hierarchy
+
+```
+AbstractTask[Params, RetType]
+├── AbstractRemoteTask[Params, RetType]
+├── AbstractSimulatorTask[Params, RetType, StateType]
+└── DeviceTaskExpectMixin
+```
+
+## BatchFuture
+
+Protocol for future objects that can be awaited for asynchronous task execution.
+
+### Type Parameters
+
+<ParamField path="RetType" type="TypeVar" required>
+  The return type of the results contained in the future
+</ParamField>
+
+### Class Attributes
+
+<ParamField path="MISSING_RESULT" type="Literal[None]">
+  Sentinel value indicating a result is not yet available
+</ParamField>
+
+### Methods
+
+#### result
+
+```python
+def result(self, timeout: float | None) -> list[RetType]
+```
+
+Returns the result of the future, blocking until it is available or the timeout expires.
+
+<ParamField path="timeout" type="float | None" required>
+  Maximum time in seconds to wait for results. If None, wait indefinitely
+</ParamField>
+
+<ResponseField name="return" type="list[RetType]">
+  A list of all results from the batch execution
+</ResponseField>
+
+#### partial_result
+
+```python
+def partial_result(self) -> list[RetType | MISSING_RESULT]
+```
+
+Return all results that are available so far, or MISSING_RESULT for those that are not yet available.
+
+<ResponseField name="return" type="list[RetType | MISSING_RESULT]">
+  A list where each element is either a result or the MISSING_RESULT sentinel
+</ResponseField>
+
+#### fetch
+
+```python
+def fetch(self) -> None
+```
+
+Fetches the results that are currently available without blocking.
+
+<ResponseField name="return" type="None">
+  This method updates internal state but returns nothing
+</ResponseField>
+
+#### cancel
+
+```python
+def cancel(self) -> None
+```
+
+Attempts to cancel the execution of the future.
+
+<Note>
+This method raises `NotImplementedError` by default. Subclasses should override it if cancellation is supported.
+</Note>
+
+#### cancelled
+
+```python
+def cancelled(self) -> bool
+```
+
+Returns True if the future was cancelled, False otherwise.
+
+<ResponseField name="return" type="bool">
+  True if cancelled, False otherwise
+</ResponseField>
+
+<Note>
+This method raises `NotImplementedError` by default. Subclasses should override it if cancellation is supported.
+</Note>
+
+#### done
+
+```python
+def done(self) -> bool
+```
+
+Checks if all results in the batch are ready.
+
+<ResponseField name="return" type="bool">
+  True if all results are available, False if any are still pending
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.task import BatchFuture
+
+# Execute task asynchronously
+future: BatchFuture[QuantumState] = device.run_async(kernel, shots=100)
+
+# Check status without blocking
+future.fetch()
+partial = future.partial_result()
+ready_count = sum(1 for r in partial if r is not BatchFuture.MISSING_RESULT)
+print(f"{ready_count}/100 results ready")
+
+# Wait for all results
+if not future.done():
+    results = future.result(timeout=60.0)
+    print(f"Got {len(results)} results")
+```
+
+---
+
+## AbstractTask
+
+Base class for all tasks. Stores the kernel and its arguments.
+
+### Type Parameters
+
+<ParamField path="Params" type="ParamSpec" required>
+  The parameter specification for the kernel method
+</ParamField>
+
+<ParamField path="RetType" type="TypeVar" required>
+  The return type of the kernel method
+</ParamField>
+
+### Attributes
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to execute
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" required>
+  Positional arguments for the kernel
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any]" required>
+  Keyword arguments for the kernel
+</ParamField>
+
+### Usage Example
+
+```python
+from bloqade.task import AbstractTask
+from dataclasses import dataclass
+
+@dataclass
+class MyTask(AbstractTask[Params, RetType]):
+    # Inherits kernel, args, kwargs from AbstractTask
+    device_config: dict
+    
+    def execute(self):
+        # Use inherited attributes
+        return self.kernel(*self.args, **self.kwargs)
+
+task = MyTask(
+    kernel=my_kernel,
+    args=(param1, param2),
+    kwargs={'option': True},
+    device_config={'backend': 'cpu'}
+)
+```
+
+---
+
+## DeviceTaskExpectMixin
+
+Mixin class that adds expectation value computation to tasks.
+
+### Inheritance
+
+Inherits from: `AbstractTask`
+
+### Type Parameters
+
+<ParamField path="ObsType" type="TypeVar">
+  The type of the observable's expectation value
+</ParamField>
+
+### Methods
+
+#### expect
+
+```python
+def expect(
+    self,
+    observable: ir.Method[[RetType], ObsType],
+    shots: int
+) -> ObsType
+```
+
+Returns the expectation value of the given observable after running the task.
+
+<ParamField path="observable" type="ir.Method[[RetType], ObsType]" required>
+  The observable to measure after kernel execution
+</ParamField>
+
+<ParamField path="shots" type="int" required>
+  The number of shots to average over when computing the expectation value
+</ParamField>
+
+<ResponseField name="return" type="ObsType">
+  The expectation value of the observable
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.task import DeviceTaskExpectMixin
+
+class ExpectTask(DeviceTaskExpectMixin):
+    def expect(self, observable, shots):
+        # Run kernel multiple times and compute expectation
+        results = [self.kernel(*self.args, **self.kwargs) for _ in range(shots)]
+        return sum(observable(r) for r in results) / shots
+
+task = ExpectTask(kernel=my_kernel, args=(), kwargs={})
+expectation = task.expect(energy_observable, shots=1000)
+```
+
+---
+
+## AbstractRemoteTask
+
+Base class for tasks that execute on remote devices.
+
+### Inheritance
+
+Inherits from: `AbstractTask[Params, RetType]`
+
+### Type Parameters
+
+<ParamField path="Params" type="ParamSpec" required>
+  The parameter specification for the kernel method
+</ParamField>
+
+<ParamField path="RetType" type="TypeVar" required>
+  The return type of the kernel method
+</ParamField>
+
+### Methods
+
+#### run
+
+```python
+def run(
+    self,
+    *,
+    shots: int = 1,
+    timeout: float | None = None
+) -> list[RetType]
+```
+
+Executes the task synchronously and returns all results.
+
+<ParamField path="shots" type="int" default="1">
+  The number of times to execute the kernel
+</ParamField>
+
+<ParamField path="timeout" type="float | None" default="None">
+  Maximum time in seconds to wait for results. If None, wait indefinitely
+</ParamField>
+
+<ResponseField name="return" type="list[RetType]">
+  A list containing the result of each shot
+</ResponseField>
+
+<Note>
+This method internally calls `run_async()` and waits for the result.
+</Note>
+
+#### run_async
+
+```python
+def run_async(
+    self,
+    *,
+    shots: int = 1
+) -> BatchFuture[RetType]
+```
+
+Executes the kernel asynchronously and returns a Future object.
+
+<ParamField path="shots" type="int" default="1">
+  The number of times to execute the kernel
+</ParamField>
+
+<ResponseField name="return" type="BatchFuture[RetType]">
+  A Future object that will contain the results of all shots
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.task import AbstractRemoteTask
+from dataclasses import dataclass
+
+@dataclass
+class CloudTask(AbstractRemoteTask[Params, RetType]):
+    backend_url: str
+    
+    def run_async(self, *, shots=1):
+        # Submit to cloud backend
+        job_id = submit_to_cloud(self.backend_url, self.kernel, shots)
+        return CloudFuture(job_id, self.backend_url)
+
+# Synchronous execution
+task = CloudTask(kernel=my_kernel, args=(), kwargs={}, backend_url="...")
+results = task.run(shots=100, timeout=60.0)
+
+# Asynchronous execution
+future = task.run_async(shots=100)
+# Do other work...
+results = future.result(timeout=60.0)
+```
+
+---
+
+## AbstractSimulatorTask
+
+Base class for tasks that execute on local simulators.
+
+### Inheritance
+
+Inherits from: `AbstractTask[Params, RetType]`
+
+### Type Parameters
+
+<ParamField path="Params" type="ParamSpec" required>
+  The parameter specification for the kernel method
+</ParamField>
+
+<ParamField path="RetType" type="TypeVar" required>
+  The return type of the kernel method
+</ParamField>
+
+<ParamField path="StateType" type="TypeVar" required>
+  The type of the simulator's internal state
+</ParamField>
+
+### Methods
+
+#### run
+
+```python
+def run(self) -> RetType
+```
+
+Executes the kernel and returns the result.
+
+<ResponseField name="return" type="RetType">
+  The result of executing the kernel
+</ResponseField>
+
+### Properties
+
+#### state
+
+```python
+@property
+def state(self) -> StateType
+```
+
+Returns the internal state of the simulator after running the task.
+
+<ResponseField name="return" type="StateType">
+  The simulator's internal quantum state
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.task import AbstractSimulatorTask
+from dataclasses import dataclass
+import numpy as np
+
+@dataclass
+class StateVectorTask(AbstractSimulatorTask[Params, RetType, np.ndarray]):
+    _state: np.ndarray | None = None
+    
+    def run(self):
+        # Execute kernel and update state
+        result = self.kernel(*self.args, **self.kwargs)
+        self._state = self.compute_final_state(result)
+        return result
+    
+    @property
+    def state(self):
+        if self._state is None:
+            raise ValueError("Task has not been run yet")
+        return self._state
+
+task = StateVectorTask(kernel=my_kernel, args=(num_qubits,), kwargs={})
+result = task.run()
+print(f"Result: {result}")
+print(f"State vector: {task.state}")
+```
+
+---
+
+## Type Variables
+
+The module defines several type variables for generic programming:
+
+- `Params`: ParamSpec for kernel parameter types
+- `RetType`: TypeVar for kernel return types
+- `ClassRetType`: TypeVar for class-level return types
+- `StateType`: TypeVar for simulator state types

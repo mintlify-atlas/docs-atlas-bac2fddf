@@ -1,0 +1,305 @@
+---
+title: Fidelity Analysis
+description: Track and analyze gate fidelities and qubit survival probabilities in quantum circuits
+---
+
+The fidelity analysis pass tracks how noise and imperfections affect quantum circuits by computing gate fidelities and qubit survival probabilities. This analysis provides minimum and maximum fidelity ranges for each qubit, accounting for different execution paths in control flow.
+
+## Overview
+
+Fidelity analysis computes two types of fidelities:
+
+- **Gate Fidelities**: Track how noise from gate operations and noise channels affects each qubit
+- **Qubit Survival Fidelities**: Track the probability that qubits survive (aren't lost) during computation
+
+Each fidelity is represented as a `FidelityRange` with `min` and `max` values to handle uncertainty from branching control flow.
+
+## FidelityRange
+
+A data structure representing the range of possible fidelity values:
+
+```python
+from bloqade.analysis.fidelity import FidelityRange
+
+# Perfect fidelity
+fid = FidelityRange(min=1.0, max=1.0)
+
+# Degraded fidelity
+fid = FidelityRange(min=0.85, max=0.95)
+```
+
+## FidelityAnalysis
+
+The main analysis pass that tracks fidelities throughout circuit execution.
+
+### Basic Usage
+
+```python
+from bloqade import squin
+from bloqade.analysis.fidelity import FidelityAnalysis
+
+@squin.kernel
+def main():
+    q = squin.qalloc(2)
+    squin.x(q[0])
+    squin.depolarize(0.1, q[0])  # 10% depolarization noise
+    squin.cx(q[0], q[1])
+    return q
+
+# Run fidelity analysis
+fid_analysis = FidelityAnalysis(main.dialects)
+fid_analysis.run(main)
+
+# Access results
+gate_fidelities = fid_analysis.gate_fidelities
+qubit_survival_probs = fid_analysis.qubit_survival_fidelities
+
+print(f"Qubit 0 gate fidelity: {gate_fidelities[0]}")
+print(f"Qubit 0 survival: {qubit_survival_probs[0]}")
+```
+
+### Properties
+
+<ParamField path="gate_fidelities" type="list[FidelityRange]">
+  List of gate fidelities for each qubit, represented as (min, max) pairs. Updated as gates and noise channels are applied.
+</ParamField>
+
+<ParamField path="qubit_survival_fidelities" type="list[FidelityRange]">
+  List of qubit survival probabilities for each qubit, represented as (min, max) pairs. Updated by qubit loss channels.
+</ParamField>
+
+<ParamField path="qubit_count" type="int">
+  Total number of qubits in the circuit.
+</ParamField>
+
+## Noise Channel Support
+
+The fidelity analysis supports various noise models:
+
+### Single-Qubit Noise
+
+```python
+from bloqade import squin
+from bloqade.analysis.fidelity import FidelityAnalysis
+
+@squin.kernel
+def noisy_circuit():
+    q = squin.qalloc(1)
+    
+    # Depolarizing noise
+    squin.depolarize(0.05, q[0])  # 5% depolarization
+    
+    # Pauli channel noise
+    squin.pauli_channel(
+        px=0.01, py=0.01, pz=0.01,  # 1% error per Pauli
+        qubits=q[0]
+    )
+    
+    return q
+
+fid_analysis = FidelityAnalysis(noisy_circuit.dialects)
+fid_analysis.run(noisy_circuit)
+
+# Depolarize: 1 - 0.05 = 0.95
+# Pauli: 1 - (0.01 + 0.01 + 0.01) = 0.97
+# Combined: 0.95 * 0.97 = 0.9215
+print(fid_analysis.gate_fidelities[0])
+# FidelityRange(min=0.9215, max=0.9215)
+```
+
+### Two-Qubit Noise
+
+```python
+@squin.kernel
+def two_qubit_noise():
+    q = squin.qalloc(2)
+    
+    # Two-qubit depolarizing channel
+    squin.depolarize2(0.15, q[0], q[1])
+    
+    return q
+
+fid_analysis = FidelityAnalysis(two_qubit_noise.dialects)
+fid_analysis.run(two_qubit_noise)
+
+# For depolarize2, there are 15 noise operators
+# 12 out of 15 affect each qubit
+# Fidelity per qubit: 1 - (12/15 * 0.15) = 0.88
+print(fid_analysis.gate_fidelities)  
+# [FidelityRange(0.88, 0.88), FidelityRange(0.88, 0.88)]
+```
+
+### Qubit Loss
+
+```python
+@squin.kernel
+def with_atom_loss():
+    q = squin.qalloc(2)
+    squin.x(q[0])
+    squin.qubit_loss(0.1, q[0])  # 10% probability of qubit loss
+    return q
+
+fid_analysis = FidelityAnalysis(with_atom_loss.dialects)
+fid_analysis.run(with_atom_loss)
+
+# Gate fidelities unchanged by qubit loss
+print(fid_analysis.gate_fidelities)
+# [FidelityRange(1.0, 1.0), FidelityRange(1.0, 1.0)]
+
+# Survival probability affected
+print(fid_analysis.qubit_survival_fidelities)
+# [FidelityRange(0.9, 0.9), FidelityRange(1.0, 1.0)]
+```
+
+### Correlated Qubit Loss
+
+```python
+@squin.kernel
+def correlated_loss():
+    q = squin.qalloc(4)
+    
+    # Loss probability affects entire groups
+    squin.correlated_qubit_loss(
+        p=0.05,
+        qubit_groups=[[q[0], q[1]], [q[2], q[3]]]
+    )
+    
+    return q
+
+fid_analysis = FidelityAnalysis(correlated_loss.dialects)
+fid_analysis.run(correlated_loss)
+
+# Each qubit in a group has same survival probability
+print(fid_analysis.qubit_survival_fidelities)
+# All qubits: FidelityRange(0.95, 0.95)
+```
+
+## Control Flow Analysis
+
+Fidelity analysis handles branching control flow by tracking min/max ranges:
+
+```python
+from bloqade import squin
+from bloqade.analysis.fidelity import FidelityAnalysis
+
+@squin.kernel
+def with_branching():
+    q = squin.qalloc(2)
+    c = squin.calloc(1)
+    
+    squin.h(q[0])
+    squin.measure(q[0], c[0])
+    
+    # Different noise in each branch
+    if c[0]:
+        squin.depolarize(0.1, q[1])  # 90% fidelity
+    else:
+        squin.depolarize(0.2, q[1])  # 80% fidelity
+    
+    return q
+
+fid_analysis = FidelityAnalysis(with_branching.dialects)
+fid_analysis.run(with_branching)
+
+# Qubit 1 has range from different branches
+print(fid_analysis.gate_fidelities[1])
+# FidelityRange(min=0.8, max=0.9)
+```
+
+The analysis evaluates both branches and computes:
+- **min**: minimum fidelity across all paths (worst case)
+- **max**: maximum fidelity across all paths (best case)
+
+## Advanced Methods
+
+### Extending Fidelities
+
+```python
+fid_analysis = FidelityAnalysis(circuit.dialects)
+fid_analysis.run(circuit)
+
+# Manually extend fidelity lists
+fid_analysis.extend_fidelities()
+
+# Extend a specific fidelity list
+fid_analysis.extend_fidelity(fid_analysis.gate_fidelities)
+```
+
+### Resetting Fidelities
+
+```python
+# Reset all fidelities to unity
+fid_analysis.reset_fidelities()
+
+# All qubits now have perfect fidelity
+print(fid_analysis.gate_fidelities)
+# [FidelityRange(1.0, 1.0)] * qubit_count
+```
+
+### Updating Fidelities
+
+```python
+from bloqade.analysis.address import AddressReg
+
+# Update fidelities for specific qubits
+addresses = AddressReg([0, 2, 3])  # Qubit indices
+fidelity = 0.95
+
+FidelityAnalysis.update_fidelities(
+    fid_analysis.gate_fidelities,
+    fidelity,
+    addresses
+)
+# Multiplies fidelity by 0.95 for qubits 0, 2, 3
+```
+
+## QASM2 Integration
+
+Fidelity analysis also works with QASM2-style circuits:
+
+```python
+from bloqade import qasm2
+from bloqade.qasm2 import noise
+from bloqade.analysis.fidelity import FidelityAnalysis
+
+@qasm2.extended
+def qasm_circuit():
+    q = qasm2.qreg(2)
+    
+    # Apply gates
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    
+    # Add noise model
+    noise.pauli_channel([q[0]], px=0.01, py=0.01, pz=0.01)
+    
+    return q
+
+fid_analysis = FidelityAnalysis(qasm_circuit.dialects)
+fid_analysis.run(qasm_circuit)
+
+print(f"Gate fidelities: {fid_analysis.gate_fidelities}")
+print(f"Survival: {fid_analysis.qubit_survival_fidelities}")
+```
+
+## Implementation Details
+
+The fidelity analysis is implemented as a forward data-flow analysis pass that:
+
+1. **Tracks qubit addresses** using the `AddressAnalysis` base class
+2. **Maintains fidelity lists** that grow as qubits are allocated
+3. **Updates fidelities** as gates and noise channels are encountered
+4. **Handles branching** by computing min/max ranges across different paths
+5. **Supports multiple dialects** through registered method tables
+
+### Source Code References
+
+- Core analysis: `src/bloqade/analysis/fidelity/analysis.py:15`
+- Squin noise support: `src/bloqade/squin/analysis/fidelity/impls.py:16`
+- Control flow handling: `src/bloqade/analysis/fidelity/impls.py:10`
+
+## See Also
+
+- [Address Analysis](/analysis/validation) - Qubit address tracking (base class)
+- [Validation](/analysis/validation) - Circuit validation passes
+- [Noise Models](/api/squin/noise) - Noise channel operations

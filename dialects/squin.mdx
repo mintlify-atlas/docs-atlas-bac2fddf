@@ -1,0 +1,569 @@
+---
+title: SQuIn Dialect
+description: High-level quantum programming with integrated noise modeling
+---
+
+SQuIn (Stabilizer Quantum Interpretation) is Bloqade's high-level quantum programming dialect. It provides a Python-native interface for quantum circuits with built-in noise modeling and analysis tools.
+
+## Overview
+
+SQuIn features:
+
+- **Python Decorator**: Define circuits with `@squin.kernel`
+- **Explicit Qubit Management**: Allocate and track qubits explicitly
+- **Rich Gate Set**: Standard gates and parameterized rotations
+- **Noise Operations**: Depolarizing noise, Pauli channels, qubit loss
+- **Analysis Tools**: Fidelity estimation and validation passes
+- **Broadcasting**: Apply gates to multiple qubits efficiently
+
+## Kernel Decorator
+
+Use the `@squin.kernel` decorator to define quantum circuits:
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def bell_state():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    squin.measure(q)
+```
+
+**Note**: SQuIn gates operate on lists of qubits, not individual qubits. Use `[q]` for single-qubit operations.
+
+## Qubit Management
+
+### Allocation
+
+Allocate qubits for your circuit:
+
+```python
+@squin.kernel
+def my_circuit():
+    # Allocate 5 qubits
+    q = squin.qalloc(5)
+    
+    # Access individual qubits
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+```
+
+### Measurement
+
+Measure qubits and get results:
+
+```python
+@squin.kernel
+def measure_example():
+    q = squin.qalloc(3)
+    
+    # Apply gates
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    
+    # Measure all qubits
+    squin.measure(q)
+    
+    # Or measure specific qubits
+    squin.measure([q[0], q[2]])
+```
+
+### Measurement Results
+
+Access measurement outcomes:
+
+```python
+@squin.kernel
+def conditional_circuit():
+    q = squin.qalloc(2)
+    
+    squin.h([q[0]])
+    squin.measure([q[0]])
+    
+    # Check measurement result
+    if squin.is_one(q[0]):
+        squin.x([q[1]])
+    
+    if squin.is_zero(q[0]):
+        squin.z([q[1]])
+```
+
+### Reset
+
+Reset qubits to |0⟩:
+
+```python
+@squin.kernel
+def reset_example():
+    q = squin.qalloc(2)
+    
+    squin.x([q[0]])
+    squin.measure([q[0]])
+    squin.reset([q[0]])  # Reset to |0⟩
+```
+
+### Qubit Tracking
+
+Get qubit and measurement IDs:
+
+```python
+@squin.kernel
+def tracking_example():
+    q = squin.qalloc(3)
+    
+    # Get qubit ID
+    qubit_id = squin.get_qubit_id(q[0])
+    
+    squin.measure([q[0]])
+    
+    # Get measurement ID
+    meas_id = squin.get_measurement_id(q[0])
+    
+    # Check if qubit is lost (after loss noise)
+    if squin.is_lost(q[1]):
+        # Handle lost qubit
+        pass
+```
+
+## Gate Operations
+
+### Pauli Gates
+
+```python
+from kirin.dialects import ilist
+
+@squin.kernel
+def pauli_gates():
+    q = squin.qalloc(3)
+    
+    # Apply to single qubit
+    squin.x([q[0]])
+    squin.y([q[1]])
+    squin.z([q[2]])
+    
+    # Apply to multiple qubits (broadcast)
+    squin.x([q[0], q[1], q[2]])
+```
+
+### Clifford Gates
+
+```python
+@squin.kernel
+def clifford_gates():
+    q = squin.qalloc(2)
+    
+    squin.h([q[0]])              # Hadamard
+    squin.s([q[0]])              # S gate
+    squin.s([q[0]], adjoint=True)  # S† gate
+    squin.t([q[0]])              # T gate
+    squin.t([q[0]], adjoint=True)  # T† gate
+```
+
+### Square Root Gates
+
+```python
+@squin.kernel
+def sqrt_gates():
+    q = squin.qalloc(1)
+    
+    squin.sqrt_x([q[0]])              # √X
+    squin.sqrt_x_adj([q[0]])          # √X†
+    squin.sqrt_y([q[0]])              # √Y
+    squin.sqrt_y_adj([q[0]])          # √Y†
+    squin.sqrt_z([q[0]])              # √Z
+    squin.sqrt_z_adj([q[0]])          # √Z†
+```
+
+### Rotation Gates
+
+Parameterized rotations about Bloch sphere axes:
+
+```python
+import math
+
+@squin.kernel
+def rotation_gates():
+    q = squin.qalloc(1)
+    
+    # Single-qubit rotations
+    squin.rx(angle=math.pi/4, qubits=[q[0]])   # RX(θ)
+    squin.ry(angle=math.pi/3, qubits=[q[0]])   # RY(θ)
+    squin.rz(angle=math.pi/2, qubits=[q[0]])   # RZ(θ)
+```
+
+### Two-Qubit Gates
+
+Controlled gates require separate control and target lists:
+
+```python
+@squin.kernel
+def two_qubit_gates():
+    q = squin.qalloc(3)
+    
+    # CNOT
+    squin.cx(controls=[q[0]], targets=[q[1]])
+    
+    # Controlled-Y
+    squin.cy(controls=[q[0]], targets=[q[1]])
+    
+    # Controlled-Z
+    squin.cz(controls=[q[0]], targets=[q[1]])
+    
+    # Multiple controlled gates in parallel
+    squin.cx(
+        controls=[q[0], q[1]],
+        targets=[q[1], q[2]]
+    )
+```
+
+### Universal Gates
+
+```python
+@squin.kernel
+def universal_gates():
+    q = squin.qalloc(1)
+    
+    # U3 gate: arbitrary single-qubit unitary
+    squin.u3(
+        theta=1.57,
+        phi=0.0,
+        lam=3.14,
+        qubits=[q[0]]
+    )
+    
+    # Phased XZ gate
+    squin.phased_xz(
+        x_exponent=0.5,
+        z_exponent=0.25,
+        axis_phase_exponent=0.0,
+        qubits=[q[0]]
+    )
+    
+    # Shift gate (phase shift)
+    squin.shift(angle=1.57, qubits=[q[0]])
+```
+
+## Noise Operations
+
+SQuIn includes comprehensive noise modeling:
+
+### Depolarizing Noise
+
+```python
+@squin.kernel
+def depolarizing_example():
+    q = squin.qalloc(2)
+    
+    squin.h([q[0]])
+    
+    # Single-qubit depolarizing noise
+    squin.depolarize(p=0.001, qubits=[q[0]])
+    
+    squin.cx([q[0]], [q[1]])
+    
+    # Two-qubit depolarizing noise
+    squin.depolarize2(
+        p=0.01,
+        controls=[q[0]],
+        targets=[q[1]]
+    )
+```
+
+### Pauli Channels
+
+Apply custom Pauli error rates:
+
+```python
+@squin.kernel
+def pauli_channel_example():
+    q = squin.qalloc(2)
+    
+    # Single-qubit Pauli channel
+    squin.single_qubit_pauli_channel(
+        px=0.001,  # X error probability
+        py=0.001,  # Y error probability
+        pz=0.001,  # Z error probability
+        qubits=[q[0]]
+    )
+    
+    # Two-qubit Pauli channel
+    # Requires IList with 15 probabilities for all Pauli pairs
+    from kirin.dialects import ilist
+    
+    probs = ilist.IList([
+        0.001, 0.001, 0.001,  # IX, IY, IZ
+        0.001, 0.001, 0.001, 0.001,  # XI, XX, XY, XZ
+        0.001, 0.001, 0.001, 0.001,  # YI, YX, YY, YZ
+        0.001, 0.001, 0.001, 0.001   # ZI, ZX, ZY, ZZ
+    ])
+    
+    squin.two_qubit_pauli_channel(
+        probabilities=probs,
+        controls=[q[0]],
+        targets=[q[1]]
+    )
+```
+
+### Bit Flip Noise
+
+```python
+@squin.kernel
+def bit_flip_example():
+    q = squin.qalloc(3)
+    
+    squin.h([q[0], q[1], q[2]])
+    
+    # Bit flip (X) errors
+    squin.bit_flip(p=0.01, qubits=[q[0], q[1], q[2]])
+```
+
+### Qubit Loss
+
+Model photon loss or qubit decoherence:
+
+```python
+@squin.kernel
+def qubit_loss_example():
+    q = squin.qalloc(3)
+    
+    squin.h([q[0], q[1], q[2]])
+    
+    # Independent qubit loss
+    squin.qubit_loss(p=0.001, qubits=[q[0], q[1], q[2]])
+    
+    # Check if qubit was lost
+    if squin.is_lost(q[0]):
+        # Handle lost qubit
+        pass
+```
+
+### Correlated Qubit Loss
+
+Model spatially correlated loss:
+
+```python
+from kirin.dialects import ilist
+
+@squin.kernel
+def correlated_loss_example():
+    q = squin.qalloc(4)
+    
+    # Group qubits for correlated loss
+    group1 = ilist.IList([q[0], q[1]])
+    group2 = ilist.IList([q[2], q[3]])
+    groups = ilist.IList([group1, group2])
+    
+    squin.correlated_qubit_loss(
+        p=0.01,
+        qubits=groups
+    )
+```
+
+## Example Circuits
+
+### GHZ State Preparation
+
+```python
+@squin.kernel
+def ghz_state(n: int):
+    """Prepare n-qubit GHZ state: (|00...0⟩ + |11...1⟩)/√2"""
+    q = squin.qalloc(n)
+    
+    # Hadamard on first qubit
+    squin.h([q[0]])
+    
+    # CNOT cascade
+    for i in range(n - 1):
+        squin.cx([q[i]], [q[i + 1]])
+    
+    squin.measure(q)
+```
+
+### Quantum Teleportation with Noise
+
+```python
+import math
+
+@squin.kernel
+def noisy_teleportation():
+    q = squin.qalloc(3)
+    
+    # Prepare state to teleport
+    squin.rx(math.pi / 4, [q[0]])
+    
+    # Create Bell pair
+    squin.h([q[1]])
+    squin.cx([q[1]], [q[2]])
+    
+    # Add noise
+    squin.depolarize(p=0.01, qubits=[q[1], q[2]])
+    
+    # Bell measurement
+    squin.cx([q[0]], [q[1]])
+    squin.h([q[0]])
+    squin.measure([q[0], q[1]])
+    
+    # Conditional corrections
+    if squin.is_one(q[1]):
+        squin.x([q[2]])
+    if squin.is_one(q[0]):
+        squin.z([q[2]])
+    
+    squin.measure([q[2]])
+```
+
+### Variational Quantum Eigensolver (VQE)
+
+```python
+@squin.kernel
+def vqe_ansatz(theta1: float, theta2: float, theta3: float):
+    q = squin.qalloc(2)
+    
+    # Variational layer 1
+    squin.ry(theta1, [q[0]])
+    squin.ry(theta2, [q[1]])
+    squin.cx([q[0]], [q[1]])
+    
+    # Variational layer 2
+    squin.ry(theta3, [q[0]])
+    squin.cx([q[0]], [q[1]])
+    
+    # Measurement
+    squin.measure(q)
+```
+
+## Broadcasting Operations
+
+For advanced use cases, access broadcast operations directly:
+
+```python
+from bloqade.squin.stdlib import broadcast
+from kirin.dialects import ilist
+
+@squin.kernel
+def broadcast_example():
+    q = squin.qalloc(10)
+    
+    # Create qubit list
+    qubit_list = ilist.IList([q[i] for i in range(10)])
+    
+    # Apply gate to all qubits in parallel
+    broadcast.h(qubit_list)
+    broadcast.rx(1.57, qubit_list)
+```
+
+## Error Correction Tools
+
+### Detectors
+
+Annotate stabilizer measurements for error detection:
+
+```python
+from bloqade import annotate
+
+@squin.kernel
+def error_detection():
+    q = squin.qalloc(3)
+    
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    squin.cx([q[0]], [q[2]])
+    
+    squin.measure([q[1], q[2]])
+    
+    # Mark as detector
+    squin.set_detector(q[1], coord=(0, 0))
+    squin.set_detector(q[2], coord=(1, 0))
+```
+
+### Observables
+
+Define logical observables:
+
+```python
+@squin.kernel
+def observable_example():
+    q = squin.qalloc(2)
+    
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    squin.measure([q[0], q[1]])
+    
+    # Mark as observable
+    squin.set_observable(q[0], idx=0)
+```
+
+## Analysis and Validation
+
+SQuIn includes analysis passes for circuit validation and optimization:
+
+```python
+from bloqade.squin.analysis import fidelity
+
+# Estimate circuit fidelity
+fidelity_estimate = fidelity.impls.estimate_fidelity(my_circuit)
+
+# Validate no-cloning theorem
+from bloqade.squin.analysis.validation import simple_nocloning
+
+simple_nocloning.impls.validate(my_circuit)
+```
+
+## Conversion to Other Dialects
+
+### To STIM
+
+```python
+from bloqade.stim.passes import squin_to_stim
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+
+stim_circuit = squin_to_stim(my_circuit)
+```
+
+### To Native
+
+```python
+from bloqade.native.upstream import squin2native
+
+native_circuit = squin2native(my_circuit)
+```
+
+### To QASM2
+
+```python
+from bloqade.squin.rewrite.qasm2 import squin_to_qasm2
+
+qasm_circuit = squin_to_qasm2(my_circuit)
+```
+
+## Pass Pipeline
+
+The `@squin.kernel` decorator provides optimization passes:
+
+```python
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+
+# Run optimization passes
+my_circuit.run_pass(
+    my_circuit,
+    fold=True,       # Constant folding
+    typeinfer=True   # Type inference
+)
+```
+
+## See Also
+
+- [Native Dialect](/dialects/native) - Low-level hardware representation
+- [STIM Dialect](/dialects/stim) - Error correction simulation
+- [Qubit Management](/concepts/qubits) - Working with qubit types

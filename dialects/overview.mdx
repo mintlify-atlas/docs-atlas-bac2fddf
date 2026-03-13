@@ -1,0 +1,82 @@
+---
+title: Circuit Dialects Overview
+description: Overview of quantum circuit dialects supported by Bloqade Circuit
+---
+
+Bloqade Circuit supports multiple quantum circuit dialects, each designed for specific use cases and compatibility with different quantum computing frameworks.
+
+## Available Dialects
+
+### QASM2
+
+OpenQASM 2.0 is the standard quantum assembly language developed by IBM. The QASM2 dialect provides:
+
+- **Parsing**: Load and parse QASM2 files or strings
+- **Emission**: Generate QASM2 code from Bloqade circuits
+- **Gate Library**: Full support for standard QASM2 gates and custom gate definitions
+- **Classical Control**: Support for measurements and conditional operations
+
+[Learn more about QASM2 →](/dialects/qasm2)
+
+### STIM
+
+STIM is a fast stabilizer circuit simulator optimized for quantum error correction. The STIM dialect includes:
+
+- **Clifford Gates**: X, Y, Z, H, S, CX, CY, CZ, and more
+- **Noise Channels**: Depolarizing noise, Pauli channels, qubit loss
+- **Measurements**: Basis measurements (MX, MY, MZ) and Pauli product measurements
+- **Error Correction**: Detector and observable annotations
+
+[Learn more about STIM →](/dialects/stim)
+
+### Native
+
+The Native dialect provides a low-level representation optimized for quantum hardware execution:
+
+- **Hardware-Optimized Gates**: Direct mapping to physical operations
+- **Rotation Gates**: Parameterized RX, RY, RZ rotations
+- **Universal Gates**: U3 and phased XZ gates for arbitrary single-qubit operations
+- **Broadcasting**: Efficient parallel gate application
+
+[Learn more about Native →](/dialects/native)
+
+### SQuIn
+
+SQuIn (Stabilizer Quantum Interpretation) is Bloqade's high-level quantum programming dialect with integrated noise modeling:
+
+- **Python Decorator**: Use `@squin.kernel` to define quantum circuits
+- **Rich Gate Set**: Standard gates (H, X, Y, Z, CX) and rotations (RX, RY, RZ)
+- **Noise Operations**: Built-in depolarizing noise, Pauli channels, and qubit loss
+- **Qubit Management**: Explicit qubit allocation and measurement
+- **Analysis Tools**: Fidelity estimation and validation passes
+
+[Learn more about SQuIn →](/dialects/squin)
+
+## Choosing a Dialect
+
+- **QASM2**: Use when working with IBM Qiskit or need OpenQASM compatibility
+- **STIM**: Use for quantum error correction research and stabilizer simulations
+- **Native**: Use for hardware execution or low-level circuit optimization
+- **SQuIn**: Use for high-level Python programming with integrated noise modeling
+
+## Conversion Between Dialects
+
+Bloqade Circuit supports conversion between dialects through rewrite passes:
+
+```python
+from bloqade import squin, stim
+from bloqade.stim.passes import squin_to_stim
+
+# Define circuit in SQuIn
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    squin.measure(q)
+
+# Convert to STIM
+stim_circuit = squin_to_stim(my_circuit)
+```
+
+Each dialect page provides detailed examples of syntax, available operations, and conversion utilities.

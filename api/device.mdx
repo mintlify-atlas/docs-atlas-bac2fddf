@@ -1,0 +1,348 @@
+---
+title: 'Device'
+description: 'Abstract device interfaces for Bloqade Circuit'
+---
+
+The device module provides abstract base classes that define the interface for quantum devices in Bloqade Circuit. These devices can be remote hardware backends, cloud services, or local simulators.
+
+## Class Hierarchy
+
+```
+AbstractDevice[TaskType]
+├── AbstractRemoteDevice[RemoteTaskType]
+├── AbstractSimulatorDevice[SimulatorTaskType]
+└── ExpectationDeviceMixin[ExpectTaskType]
+```
+
+## AbstractDevice
+
+Abstract base class for all devices. Defines the minimum interface that all devices must implement.
+
+### Type Parameters
+
+<ParamField path="TaskType" type="TypeVar" required>
+  The type of task this device creates, must be a subclass of `AbstractTask`
+</ParamField>
+
+### Methods
+
+#### task
+
+```python
+def task(
+    self,
+    kernel: ir.Method[Params, RetType],
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+) -> TaskType
+```
+
+Creates a task for execution on the device.
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to execute
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" default="()">
+  Positional arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any] | None" default="None">
+  Keyword arguments to pass to the kernel method
+</ParamField>
+
+<ResponseField name="return" type="TaskType">
+  A task object that can be executed or awaited
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.device import AbstractDevice
+from kirin import ir
+
+# Subclass AbstractDevice to create a custom device
+class MyDevice(AbstractDevice[MyTaskType]):
+    def task(self, kernel, args=(), kwargs=None):
+        # Custom task creation logic
+        return MyTaskType(kernel, args, kwargs or {})
+
+# Use the device
+device = MyDevice()
+task = device.task(my_kernel, args=(param1, param2))
+```
+
+---
+
+## ExpectationDeviceMixin
+
+Mixin class that adds expectation value computation capabilities to devices.
+
+### Inheritance
+
+Inherits from: `AbstractDevice[ExpectTaskType]`
+
+### Type Parameters
+
+<ParamField path="ExpectTaskType" type="TypeVar" required>
+  The type of task this device creates, must be a subclass of `DeviceTaskExpectMixin`
+</ParamField>
+
+### Methods
+
+#### expect
+
+```python
+def expect(
+    self,
+    kernel: ir.Method[Params, RetType],
+    observable: ir.Method[[RetType], ObsType],
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+    *,
+    shots: int = 1,
+) -> ObsType
+```
+
+Returns the expectation value of the given observable after running the task.
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to execute
+</ParamField>
+
+<ParamField path="observable" type="ir.Method[[RetType], ObsType]" required>
+  The observable to measure after kernel execution
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" default="()">
+  Positional arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any] | None" default="None">
+  Keyword arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="shots" type="int" default="1">
+  The number of times to run the kernel method for averaging
+</ParamField>
+
+<ResponseField name="return" type="ObsType">
+  The expectation value of the observable
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.device import ExpectationDeviceMixin
+
+# Create a device with expectation capabilities
+class MyExpectDevice(ExpectationDeviceMixin[MyExpectTask]):
+    def task(self, kernel, args=(), kwargs=None):
+        return MyExpectTask(kernel, args, kwargs or {})
+
+device = MyExpectDevice()
+
+# Compute expectation value
+expectation = device.expect(
+    kernel=my_quantum_kernel,
+    observable=my_observable,
+    shots=1000
+)
+```
+
+---
+
+## AbstractRemoteDevice
+
+Abstract base class for remote devices (cloud backends, hardware devices).
+
+### Inheritance
+
+Inherits from: `AbstractDevice[RemoteTaskType]`
+
+### Type Parameters
+
+<ParamField path="RemoteTaskType" type="TypeVar" required>
+  The type of task this device creates, must be a subclass of `AbstractRemoteTask`
+</ParamField>
+
+### Methods
+
+#### run
+
+```python
+def run(
+    self,
+    kernel: ir.Method[Params, RetType],
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+    *,
+    shots: int = 1,
+    timeout: float | None = None,
+) -> list[RetType]
+```
+
+Runs the kernel synchronously and returns the result.
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to run
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" default="()">
+  Positional arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any] | None" default="None">
+  Keyword arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="shots" type="int" default="1">
+  The number of times to run the kernel method
+</ParamField>
+
+<ParamField path="timeout" type="float | None" default="None">
+  Timeout in seconds for the asynchronous execution. If None, wait indefinitely
+</ParamField>
+
+<ResponseField name="return" type="list[RetType]">
+  A list containing the result of each execution (one per shot)
+</ResponseField>
+
+#### run_async
+
+```python
+def run_async(
+    self,
+    kernel: ir.Method[Params, RetType],
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+    *,
+    shots: int = 1,
+) -> BatchFuture[RetType]
+```
+
+Runs the kernel asynchronously and returns a Future object.
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to run
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" default="()">
+  Positional arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any] | None" default="None">
+  Keyword arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="shots" type="int" default="1">
+  The number of times to run the kernel method
+</ParamField>
+
+<ResponseField name="return" type="BatchFuture[RetType]">
+  A Future object representing all executions of the kernel method
+</ResponseField>
+
+### Usage Example
+
+```python
+from bloqade.device import AbstractRemoteDevice
+
+# Create a remote device implementation
+class CloudDevice(AbstractRemoteDevice[CloudTask]):
+    def task(self, kernel, args=(), kwargs=None):
+        return CloudTask(kernel, args, kwargs or {}, backend=self.backend)
+
+device = CloudDevice(backend_url="https://quantum.cloud.example")
+
+# Synchronous execution
+results = device.run(my_kernel, shots=100, timeout=30.0)
+print(f"Got {len(results)} results")
+
+# Asynchronous execution
+future = device.run_async(my_kernel, shots=100)
+# Do other work...
+results = future.result(timeout=30.0)
+```
+
+---
+
+## AbstractSimulatorDevice
+
+Abstract base class for local simulator devices.
+
+### Inheritance
+
+Inherits from: `AbstractDevice[SimulatorTaskType]`
+
+### Type Parameters
+
+<ParamField path="SimulatorTaskType" type="TypeVar" required>
+  The type of task this device creates, must be a subclass of `AbstractSimulatorTask`
+</ParamField>
+
+### Methods
+
+#### run
+
+```python
+def run(
+    self,
+    kernel: ir.Method[Params, RetType],
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+) -> RetType
+```
+
+Runs the kernel and returns the result immediately (synchronous execution).
+
+<ParamField path="kernel" type="ir.Method[Params, RetType]" required>
+  The kernel method to run
+</ParamField>
+
+<ParamField path="args" type="tuple[Any, ...]" default="()">
+  Positional arguments to pass to the kernel method
+</ParamField>
+
+<ParamField path="kwargs" type="dict[str, Any] | None" default="None">
+  Keyword arguments to pass to the kernel method
+</ParamField>
+
+<ResponseField name="return" type="RetType">
+  The result of the kernel execution
+</ResponseField>
+
+<Note>
+Unlike `AbstractRemoteDevice.run()`, simulator devices return a single result directly rather than a list, since local simulation is deterministic.
+</Note>
+
+### Usage Example
+
+```python
+from bloqade.device import AbstractSimulatorDevice
+
+# Create a simulator device implementation
+class StateVectorSimulator(AbstractSimulatorDevice[SimulatorTask]):
+    def task(self, kernel, args=(), kwargs=None):
+        return SimulatorTask(kernel, args, kwargs or {}, simulator=self)
+
+simulator = StateVectorSimulator()
+
+# Run simulation
+result = simulator.run(my_kernel, args=(num_qubits,))
+print(f"Final state: {result}")
+```
+
+---
+
+## Type Variables
+
+The module defines several type variables for generic programming:
+
+- `Params`: ParamSpec for kernel parameter types
+- `RetType`: TypeVar for kernel return types
+- `ObsType`: TypeVar for observable types
+- `TaskType`: TypeVar bound to `AbstractTask`
+- `ExpectTaskType`: TypeVar bound to `DeviceTaskExpectMixin`
+- `RemoteTaskType`: TypeVar bound to `AbstractRemoteTask`
+- `SimulatorTaskType`: TypeVar bound to `AbstractSimulatorTask`

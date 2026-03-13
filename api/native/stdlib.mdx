@@ -1,0 +1,474 @@
+---
+title: Native Standard Library
+description: High-level quantum gate functions built on the native dialect
+---
+
+The native standard library provides a comprehensive set of quantum gate operations that are compiled to efficient hardware-native instructions. These functions offer both single-qubit and broadcast (multi-qubit) variants.
+
+## Overview
+
+The `bloqade.native` module provides:
+
+- **Single-qubit gates** - Convenient functions for operating on individual qubits
+- **Broadcast gates** - Parallel operations on multiple qubits
+- **Kernel decorator** - Compilation infrastructure for native operations
+
+```python
+from bloqade import native
+
+# Single-qubit operations
+native.x(qubit)
+native.h(qubit)
+native.rx(angle, qubit)
+
+# Broadcast operations
+from bloqade.native import broadcast
+broadcast.x(qubit_list)
+broadcast.h(qubit_list)
+```
+
+## Kernel Decorator
+
+The `@kernel` decorator compiles Python functions to native quantum kernels using the Kirin compiler.
+
+### Basic Usage
+
+```python
+from bloqade.native import kernel
+from bloqade import qubit
+
+@kernel
+def bell_state(q0: qubit.Qubit, q1: qubit.Qubit):
+    """Create a Bell state."""
+    native.h(q0)
+    native.cx(q0, q1)
+```
+
+### Compilation Options
+
+The kernel decorator supports various compilation passes:
+
+```python
+@kernel
+def optimized_circuit(q: qubit.Qubit):
+    # Circuit operations
+    pass
+
+# Compile with options
+optimized_circuit.run_pass(
+    verify=True,      # Run verification before passes
+    typeinfer=False,  # Enable type inference
+    fold=True,        # Enable constant folding
+    aggressive=False, # Use aggressive optimizations
+    no_raise=True     # Don't raise on analysis errors
+)
+```
+
+**Parameters:**
+- `verify` (bool): Run verification before passes (default: `True`)
+- `typeinfer` (bool): Run type inference and apply types (default: `False`)
+- `fold` (bool): Enable constant folding passes (default: `True`)
+- `aggressive` (bool): Use aggressive folding when fold=True (default: `False`)
+- `no_raise` (bool): Don't raise exceptions during analysis (default: `True`)
+
+## Single-Qubit Gates
+
+These functions operate on individual qubits and are available directly from `bloqade.native`.
+
+### Pauli Gates
+
+#### X Gate
+
+```python
+native.x(qubit: Qubit)
+```
+
+Apply Pauli-X (NOT) gate.
+
+**Example:**
+```python
+from bloqade import native, qubit
+
+q = qubit.Qubit(0)
+native.x(q)  # Flip qubit state
+```
+
+#### Y Gate
+
+```python
+native.y(qubit: Qubit)
+```
+
+Apply Pauli-Y gate.
+
+#### Z Gate
+
+```python
+native.z(qubit: Qubit)
+```
+
+Apply Pauli-Z gate.
+
+### Rotation Gates
+
+#### RX Gate
+
+```python
+native.rx(angle: float, qubit: Qubit)
+```
+
+Rotation around X-axis.
+
+**Parameters:**
+- `angle`: Rotation angle in radians
+- `qubit`: Target qubit
+
+**Example:**
+```python
+import math
+native.rx(math.pi / 4, qubit)  # 45° rotation
+```
+
+#### RY Gate
+
+```python
+native.ry(angle: float, qubit: Qubit)
+```
+
+Rotation around Y-axis.
+
+#### RZ Gate
+
+```python
+native.rz(angle: float, qubit: Qubit)
+```
+
+Rotation around Z-axis.
+
+### Hadamard Gate
+
+```python
+native.h(qubit: Qubit)
+```
+
+Apply Hadamard gate to create superposition.
+
+**Example:**
+```python
+# Create superposition
+native.h(qubit)  # |0⟩ → (|0⟩ + |1⟩)/√2
+```
+
+### Phase Gates
+
+#### S Gate
+
+```python
+native.s(qubit: Qubit)
+```
+
+Apply S gate (phase gate, √Z).
+
+#### S† Gate
+
+```python
+native.s_dag(qubit: Qubit)
+```
+
+Apply adjoint of S gate.
+
+#### T Gate
+
+```python
+native.t(qubit: Qubit)
+```
+
+Apply T gate (π/8 gate, √S).
+
+#### Phase Shift
+
+```python
+native.shift(angle: float, qubit: Qubit)
+```
+
+Apply phase shift to |1⟩ state.
+
+**Parameters:**
+- `angle`: Phase shift angle in radians
+- `qubit`: Target qubit
+
+### Square Root Gates
+
+#### √X Gates
+
+```python
+native.sqrt_x(qubit: Qubit)
+native.sqrt_x_adj(qubit: Qubit)  # √X†
+```
+
+Square root of X gate and its adjoint.
+
+**Example:**
+```python
+# Two √X gates equal one X gate
+native.sqrt_x(q)
+native.sqrt_x(q)  # Equivalent to native.x(q)
+```
+
+#### √Y Gates
+
+```python
+native.sqrt_y(qubit: Qubit)
+native.sqrt_y_adj(qubit: Qubit)  # √Y†
+```
+
+Square root of Y gate and its adjoint.
+
+### Universal Gates
+
+#### U3 Gate
+
+```python
+native.u3(theta: float, phi: float, lam: float, qubit: Qubit)
+```
+
+General single-qubit rotation gate.
+
+**Matrix Representation:**
+$$U3(\theta, \phi, \lambda) = R_z(\phi)R_y(\theta)R_z(\lambda)$$
+
+**Parameters:**
+- `theta`: Y-axis rotation angle (radians)
+- `phi`: First Z-axis rotation (radians)
+- `lam`: Second Z-axis rotation (radians)
+- `qubit`: Target qubit
+
+**Example:**
+```python
+import math
+# Prepare arbitrary state
+native.u3(math.pi/2, 0, math.pi, qubit)
+```
+
+#### Phased XZ Gate
+
+```python
+native.phased_xz(
+    x_rad: float,
+    z_rad: float,
+    axis_phase_rad: float,
+    qubit: Qubit
+)
+```
+
+Phased rotation combining X and Z rotations.
+
+**Parameters:**
+- `x_rad`: X rotation angle (radians)
+- `z_rad`: Z rotation angle (radians)
+- `axis_phase_rad`: Axis phase angle (radians)
+- `qubit`: Target qubit
+
+## Two-Qubit Gates
+
+### Controlled-Z Gate
+
+```python
+native.cz(control: Qubit, target: Qubit)
+```
+
+Controlled-Z gate (CZ).
+
+**Example:**
+```python
+from bloqade import qubit, native
+
+q0 = qubit.Qubit(0)
+q1 = qubit.Qubit(1)
+
+native.cz(q0, q1)  # Apply CZ with q0 as control
+```
+
+### Controlled-X Gate
+
+```python
+native.cx(control: Qubit, target: Qubit)
+```
+
+Controlled-X gate (CNOT).
+
+**Example:**
+```python
+# Create Bell state
+native.h(q0)
+native.cx(q0, q1)
+```
+
+### Controlled-Y Gate
+
+```python
+native.cy(control: Qubit, target: Qubit)
+```
+
+Controlled-Y gate (CY).
+
+## Broadcast Operations
+
+Broadcast functions apply gates to multiple qubits in parallel. Import from `bloqade.native.broadcast`.
+
+### Usage
+
+```python
+from bloqade import native, qubit
+from kirin.dialects import ilist
+
+# Create qubit list
+qubits = ilist.IList([qubit.Qubit(0), qubit.Qubit(1), qubit.Qubit(2)])
+
+# Apply to all qubits simultaneously
+native.broadcast.x(qubits)
+native.broadcast.h(qubits)
+native.broadcast.rx(math.pi/4, qubits)
+```
+
+### Available Broadcast Gates
+
+All single-qubit gates have broadcast equivalents:
+
+```python
+from bloqade.native import broadcast
+
+# Pauli gates
+broadcast.x(qubits)
+broadcast.y(qubits)
+broadcast.z(qubits)
+
+# Rotation gates
+broadcast.rx(angle, qubits)
+broadcast.ry(angle, qubits)
+broadcast.rz(angle, qubits)
+
+# Hadamard
+broadcast.h(qubits)
+
+# Phase gates
+broadcast.s(qubits)
+broadcast.s_adj(qubits)
+broadcast.t(qubits)
+broadcast.t_adj(qubits)
+broadcast.shift(angle, qubits)
+
+# Square root gates
+broadcast.sqrt_x(qubits)
+broadcast.sqrt_x_adj(qubits)
+broadcast.sqrt_y(qubits)
+broadcast.sqrt_y_adj(qubits)
+
+# Universal gates
+broadcast.u3(theta, phi, lam, qubits)
+broadcast.phased_xz(x_rad, z_rad, axis_phase_rad, qubits)
+```
+
+### Broadcast Two-Qubit Gates
+
+```python
+# Apply CZ to pairs of qubits
+controls = ilist.IList([q0, q2])
+targets = ilist.IList([q1, q3])
+
+broadcast.cz(controls, targets)  # CZ(q0,q1) and CZ(q2,q3)
+broadcast.cx(controls, targets)  # CX(q0,q1) and CX(q2,q3)
+broadcast.cy(controls, targets)  # CY(q0,q1) and CY(q2,q3)
+```
+
+<Note>
+Control and target lists must have the same length.
+</Note>
+
+## Complete Example
+
+```python
+from bloqade import native, qubit
+from bloqade.native import kernel, broadcast
+from kirin.dialects import ilist
+import math
+
+@kernel
+def ghz_state(qubits: ilist.IList[qubit.Qubit, int]):
+    """Create a GHZ state on multiple qubits."""
+    # Apply Hadamard to first qubit
+    first = qubits[0]
+    native.h(first)
+    
+    # Apply CNOT cascade
+    for i in range(len(qubits) - 1):
+        native.cx(qubits[i], qubits[i + 1])
+
+@kernel
+def parameterized_circuit(q: qubit.Qubit, theta: float):
+    """Parameterized quantum circuit."""
+    native.h(q)
+    native.rz(theta, q)
+    native.rx(math.pi / 2, q)
+    native.s(q)
+
+@kernel
+def parallel_operations():
+    """Apply gates to multiple qubits in parallel."""
+    # Create register
+    qubits = ilist.IList([
+        qubit.Qubit(0),
+        qubit.Qubit(1),
+        qubit.Qubit(2),
+        qubit.Qubit(3)
+    ])
+    
+    # Initialize all to superposition
+    broadcast.h(qubits)
+    
+    # Apply rotation to all
+    broadcast.rx(math.pi / 4, qubits)
+    
+    # Entangle pairs
+    controls = ilist.IList([qubits[0], qubits[2]])
+    targets = ilist.IList([qubits[1], qubits[3]])
+    broadcast.cz(controls, targets)
+```
+
+## Implementation Details
+
+### Angle Conversion
+
+Internally, the native dialect uses **turns** (1 turn = 2π radians). The stdlib automatically converts:
+
+```python
+# User provides radians
+native.rx(math.pi, qubit)
+
+# Internally converted to turns
+turns = math.pi / (2 * math.pi)  # 0.5 turns
+```
+
+### Gate Decomposition
+
+Higher-level gates are decomposed into native operations:
+
+```python
+# Hadamard decomposition
+def h(qubit):
+    s(qubit)        # S gate
+    sqrt_x(qubit)   # √X gate
+    s(qubit)        # S gate
+
+# CX decomposition
+def cx(control, target):
+    sqrt_y(target)      # √Y
+    cz(control, target) # CZ (native)
+    sqrt_y_adj(target)  # √Y†
+```
+
+## See Also
+
+- [Native Dialects](/api/native/dialects) - Low-level dialect structure
+- [Circuit Builder](/concepts/circuits) - High-level circuit construction
+- [Qubit Operations](/api/qubit/operations) - Working with qubits

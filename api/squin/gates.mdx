@@ -1,0 +1,391 @@
+---
+title: Gates
+description: Quantum gate operations in Bloqade Circuit
+---
+
+Bloqade Circuit provides a comprehensive set of quantum gates for building quantum circuits. Gates can be applied to individual qubits or broadcast to multiple qubits simultaneously.
+
+## Single-Qubit Gates
+
+### Pauli Gates
+
+#### x
+
+```python
+def x(qubit: Qubit) -> None
+```
+
+Apply a Pauli-X gate (bit flip) to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+**Example:**
+```python
+from bloqade import squin
+
+@squin.kernel
+def apply_x():
+    q = squin.qalloc(1)
+    squin.x(q[0])
+    return squin.measure(q[0])
+```
+
+#### y
+
+```python
+def y(qubit: Qubit) -> None
+```
+
+Apply a Pauli-Y gate to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### z
+
+```python
+def z(qubit: Qubit) -> None
+```
+
+Apply a Pauli-Z gate (phase flip) to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+### Hadamard Gate
+
+#### h
+
+```python
+def h(qubit: Qubit) -> None
+```
+
+Apply a Hadamard gate to a qubit. Creates an equal superposition of |0⟩ and |1⟩ when applied to |0⟩.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+**Example:**
+```python
+@squin.kernel
+def create_superposition():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+    return q
+```
+
+### Phase Gates
+
+#### s
+
+```python
+def s(qubit: Qubit) -> None
+```
+
+Apply an S gate (√Z gate) to a qubit. Equivalent to a π/2 rotation around the Z-axis.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### t
+
+```python
+def t(qubit: Qubit) -> None
+```
+
+Apply a T gate (√S gate) to a qubit. Equivalent to a π/4 rotation around the Z-axis.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### s_adj
+
+```python
+def s_adj(qubit: Qubit) -> None
+```
+
+Apply the adjoint (inverse) of an S gate to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### t_adj
+
+```python
+def t_adj(qubit: Qubit) -> None
+```
+
+Apply the adjoint (inverse) of a T gate to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### shift
+
+```python
+def shift(angle: float, qubit: Qubit) -> None
+```
+
+Apply a phase shift to the |1⟩ state of a qubit.
+
+**Parameters:**
+- `angle` (float): Phase shift angle in radians
+- `qubit` (Qubit): Target qubit
+
+### Square Root Gates
+
+#### sqrt_x
+
+```python
+def sqrt_x(qubit: Qubit) -> None
+```
+
+Apply a √X gate to a qubit. Applying this gate twice is equivalent to applying X.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### sqrt_y
+
+```python
+def sqrt_y(qubit: Qubit) -> None
+```
+
+Apply a √Y gate to a qubit. Applying this gate twice is equivalent to applying Y.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### sqrt_z
+
+```python
+def sqrt_z(qubit: Qubit) -> None
+```
+
+Apply a √Z gate to a qubit. Equivalent to the S gate.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### sqrt_x_adj
+
+```python
+def sqrt_x_adj(qubit: Qubit) -> None
+```
+
+Apply the adjoint (inverse) of a √X gate to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### sqrt_y_adj
+
+```python
+def sqrt_y_adj(qubit: Qubit) -> None
+```
+
+Apply the adjoint (inverse) of a √Y gate to a qubit.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+#### sqrt_z_adj
+
+```python
+def sqrt_z_adj(qubit: Qubit) -> None
+```
+
+Apply the adjoint (inverse) of a √Z gate to a qubit. Equivalent to s_adj.
+
+**Parameters:**
+- `qubit` (Qubit): Target qubit
+
+### Rotation Gates
+
+#### rx
+
+```python
+def rx(angle: float, qubit: Qubit) -> None
+```
+
+Apply an RX rotation gate around the X-axis to a qubit.
+
+**Parameters:**
+- `angle` (float): Rotation angle in radians
+- `qubit` (Qubit): Target qubit
+
+**Example:**
+```python
+import math
+
+@squin.kernel
+def rotate_x():
+    q = squin.qalloc(1)
+    squin.rx(math.pi, q[0])  # Equivalent to X gate
+    return squin.measure(q[0])
+```
+
+#### ry
+
+```python
+def ry(angle: float, qubit: Qubit) -> None
+```
+
+Apply an RY rotation gate around the Y-axis to a qubit.
+
+**Parameters:**
+- `angle` (float): Rotation angle in radians
+- `qubit` (Qubit): Target qubit
+
+#### rz
+
+```python
+def rz(angle: float, qubit: Qubit) -> None
+```
+
+Apply an RZ rotation gate around the Z-axis to a qubit.
+
+**Parameters:**
+- `angle` (float): Rotation angle in radians
+- `qubit` (Qubit): Target qubit
+
+### Parameterized Gates
+
+#### u3
+
+```python
+def u3(theta: float, phi: float, lam: float, qubit: Qubit) -> None
+```
+
+Apply the U3 gate to a qubit. This is a universal single-qubit gate that can represent any single-qubit unitary operation.
+
+The gate is represented by the unitary matrix:
+$$ U3(\theta, \phi, \lambda) = R_z(\phi)R_y(\theta)R_z(\lambda) $$
+
+**Parameters:**
+- `theta` (float): Rotation around Y axis in radians
+- `phi` (float): Global phase shift component in radians  
+- `lam` (float): Z rotations in decomposition in radians
+- `qubit` (Qubit): Target qubit
+
+**Example:**
+```python
+import math
+
+@squin.kernel
+def apply_u3():
+    q = squin.qalloc(1)
+    # Rotate around Y by π/2 (equivalent to Hadamard)
+    squin.u3(math.pi / 2.0, 0, 0, q[0])
+    return q
+```
+
+**Note:** The adjoint of U3(θ, φ, λ) is U3(-θ, -λ, -φ).
+
+#### phased_xz
+
+```python
+def phased_xz(x_rad: float, z_rad: float, axis_phase_rad: float, qubit: Qubit) -> None
+```
+
+Apply a PhasedXZ gate to a qubit. This gate is equivalent to:
+
+$$ R_z(-\text{axis\_phase}) R_x(x) R_z(\text{axis\_phase} + z) $$
+
+The gate represents a phased X rotation (with axis in the XY plane) followed by a Z rotation.
+
+**Parameters:**
+- `x_rad` (float): X rotation angle in radians
+- `z_rad` (float): Z rotation angle in radians
+- `axis_phase_rad` (float): Axis phase (XY plane) in radians
+- `qubit` (Qubit): Target qubit
+
+## Two-Qubit Gates
+
+### Controlled Gates
+
+#### cx
+
+```python
+def cx(control: Qubit, target: Qubit) -> None
+```
+
+Apply a controlled-X (CNOT) gate to a pair of qubits. The target qubit is flipped if the control qubit is |1⟩.
+
+**Parameters:**
+- `control` (Qubit): Control qubit
+- `target` (Qubit): Target qubit
+
+**Example:**
+```python
+@squin.kernel
+def entangle():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])  # Creates Bell state
+    return q
+```
+
+#### cy
+
+```python
+def cy(control: Qubit, target: Qubit) -> None
+```
+
+Apply a controlled-Y gate to a pair of qubits. The Y gate is applied to the target qubit if the control qubit is |1⟩.
+
+**Parameters:**
+- `control` (Qubit): Control qubit
+- `target` (Qubit): Target qubit
+
+#### cz
+
+```python
+def cz(control: Qubit, target: Qubit) -> None
+```
+
+Apply a controlled-Z gate to a pair of qubits. The phase of the target qubit is flipped if the control qubit is |1⟩.
+
+**Parameters:**
+- `control` (Qubit): Control qubit
+- `target` (Qubit): Target qubit
+
+**Example:**
+```python
+@squin.kernel
+def create_ghz():
+    q = squin.qalloc(4)
+    squin.h(q[0])
+    for i in range(3):
+        squin.h(q[i + 1])
+        squin.cz(q[i], q[i + 1])
+        squin.h(q[i + 1])
+    return q
+```
+
+## Broadcasting Gates
+
+All gates can be broadcast to multiple qubits using the `broadcast` module. This applies the same gate operation to multiple qubits in parallel.
+
+**Example:**
+```python
+@squin.kernel
+def broadcast_hadamard():
+    q = squin.qalloc(4)
+    squin.broadcast.h(q)  # Apply H to all 4 qubits
+    return q
+```
+
+For two-qubit gates, broadcasting applies the gate to pairs of qubits:
+
+```python
+@squin.kernel
+def broadcast_cx():
+    controls = squin.qalloc(3)
+    targets = squin.qalloc(3)
+    squin.broadcast.cx(controls, targets)  # Apply CX to each pair
+    return targets
+```
+
+See [stdlib](/api/squin/stdlib) for more details on the broadcast module.

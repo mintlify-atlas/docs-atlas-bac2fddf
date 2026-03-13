@@ -1,0 +1,208 @@
+---
+title: 'Types'
+description: 'Basic types used in Bloqade Circuit eDSLs'
+---
+
+The types module defines the fundamental types used throughout Bloqade Circuit's embedded domain-specific languages (eDSLs).
+
+## Qubit
+
+Runtime representation of a qubit.
+
+### Inheritance
+
+Inherits from: `ABC` (Abstract Base Class)
+
+### Description
+
+The `Qubit` class serves as the base class for more specific qubit types used in various quantum register dialects. It provides a common interface for representing qubits across different quantum computing paradigms.
+
+<Note>
+This is an abstract base class. In practice, you will work with concrete subclasses that represent qubits in specific contexts, such as references to pieces of quantum registers in particular quantum register dialects.
+</Note>
+
+### Usage Example
+
+```python
+from bloqade.types import Qubit
+
+# Define a concrete qubit type
+class RegisterQubit(Qubit):
+    def __init__(self, register_id: int, index: int):
+        self.register_id = register_id
+        self.index = index
+    
+    def __repr__(self):
+        return f"RegisterQubit(reg={self.register_id}, idx={self.index})"
+
+# Create qubit instances
+q0 = RegisterQubit(register_id=0, index=0)
+q1 = RegisterQubit(register_id=0, index=1)
+
+# Use in quantum operations
+print(f"Operating on qubits: {q0}, {q1}")
+```
+
+### Subclassing Example
+
+```python
+from bloqade.types import Qubit
+from typing import Optional
+
+class PhysicalQubit(Qubit):
+    """Represents a qubit on physical quantum hardware."""
+    
+    def __init__(self, chip_id: str, position: tuple[int, int]):
+        self.chip_id = chip_id
+        self.position = position
+        self.calibration_data: Optional[dict] = None
+    
+    def calibrate(self, data: dict):
+        """Store calibration data for this physical qubit."""
+        self.calibration_data = data
+
+class LogicalQubit(Qubit):
+    """Represents a logical qubit in error correction."""
+    
+    def __init__(self, physical_qubits: list[PhysicalQubit]):
+        self.physical_qubits = physical_qubits
+        self.syndrome_history = []
+    
+    def add_syndrome(self, syndrome: list[int]):
+        """Record error syndrome measurement."""
+        self.syndrome_history.append(syndrome)
+```
+
+---
+
+## QubitType
+
+Kirin type representation for a qubit.
+
+### Type Definition
+
+```python
+QubitType = types.PyClass(Qubit)
+```
+
+### Description
+
+`QubitType` is a Kirin type object that represents the `Qubit` class in the Kirin type system. This enables type checking and validation within Bloqade Circuit's compilation and execution pipeline.
+
+<Info>
+Kirin is Bloqade's internal type system and intermediate representation framework. `QubitType` allows the Kirin compiler to recognize and validate qubit types during kernel compilation.
+</Info>
+
+### Usage Example
+
+```python
+from bloqade.types import QubitType
+from kirin import types
+
+# Use in type annotations for Kirin methods
+def apply_gate(qubit: QubitType, gate_params: dict):
+    """Apply a quantum gate to a qubit.
+    
+    Args:
+        qubit: The qubit to operate on (validated as QubitType)
+        gate_params: Parameters for the gate operation
+    """
+    # Implementation would use Kirin's type system
+    # to ensure qubit is a valid Qubit instance
+    pass
+
+# Type checking at runtime
+from bloqade.types import Qubit
+
+class MyQubit(Qubit):
+    pass
+
+q = MyQubit()
+
+# Kirin's type system can validate this
+assert types.PyClass(Qubit).check(q)
+```
+
+### Integration with Kirin IR
+
+```python
+from kirin import ir, types
+from bloqade.types import QubitType, Qubit
+
+# Define a kernel that operates on qubits
+@ir.kernel
+def hadamard_gate(q: QubitType) -> QubitType:
+    """Apply Hadamard gate to a qubit."""
+    # Kirin IR will validate that q is a Qubit instance
+    # and ensure type safety throughout compilation
+    return q
+
+# Create a qubit and apply the gate
+class StateQubit(Qubit):
+    def __init__(self, state):
+        self.state = state
+
+q = StateQubit(state=[1, 0])  # |0⟩ state
+result = hadamard_gate(q)
+```
+
+---
+
+## Re-exported Types
+
+The types module re-exports measurement-related types from Bloqade's decoder system:
+
+### MeasurementResult
+
+Represents the result of a quantum measurement.
+
+<Info>
+Imported from `bloqade.decoders.dialects.annotate.types`. See the decoders documentation for detailed information.
+</Info>
+
+### MeasurementResultType
+
+Kirin type representation for measurement results.
+
+<Info>
+Imported from `bloqade.decoders.dialects.annotate.types`. See the decoders documentation for detailed information.
+</Info>
+
+### Usage Example
+
+```python
+from bloqade.types import MeasurementResult, MeasurementResultType
+
+# These types are used when working with measurement outcomes
+def process_measurement(result: MeasurementResult) -> dict:
+    """Process a measurement result and extract statistics."""
+    # Implementation depends on the structure of MeasurementResult
+    pass
+```
+
+---
+
+## Module Overview
+
+The types module provides the foundational type system for Bloqade Circuit:
+
+1. **Qubit Abstraction**: The `Qubit` base class enables polymorphic qubit representations across different quantum computing paradigms
+
+2. **Type Safety**: `QubitType` integrates with Kirin's type system to provide compile-time and runtime type checking
+
+3. **Measurement Types**: Re-exported measurement types provide a consistent interface for quantum measurement results
+
+### Type Hierarchy
+
+```
+ABC
+└── Qubit (abstract base class)
+    ├── RegisterQubit (example concrete implementation)
+    ├── PhysicalQubit (example concrete implementation)
+    └── LogicalQubit (example concrete implementation)
+
+Kirin Types
+├── QubitType = types.PyClass(Qubit)
+├── MeasurementResultType
+└── ... (other Kirin types)
+```

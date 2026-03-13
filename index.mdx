@@ -1,97 +1,106 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Bloqade Circuit"
+description: "Circuit eDSLs for neutral atom quantum computing with support for QASM2, STIM, and multiple simulation backends"
 ---
 
-## Setting up
+<div className="bg-gradient-to-r from-[#f41c7c] to-[#fc7cbc] text-white p-12 rounded-lg mb-8">
+  <h1 className="text-5xl font-bold mb-4">Bloqade Circuit</h1>
+  <p className="text-xl mb-6">Build and simulate quantum circuits for neutral atom quantum computers with powerful embedded domain-specific languages.</p>
+  <div className="flex gap-4">
+    <a href="/quickstart" className="bg-white text-[#f41c7c] px-6 py-3 rounded font-semibold hover:bg-gray-100">
+      Get Started →
+    </a>
+    <a href="https://github.com/QuEraComputing/bloqade-circuit" className="border-2 border-white text-white px-6 py-3 rounded font-semibold hover:bg-white hover:text-[#f41c7c]">
+      View on GitHub
+    </a>
+  </div>
+</div>
 
-Get your documentation site up and running in minutes.
+## Key Features
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
+Bloqade Circuit provides comprehensive tools for quantum circuit design and simulation on neutral atom platforms.
 
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="QASM2 Support" icon="code" href="/dialects/qasm2">
+    Full QASM2 dialect with parser, extensions for parallel gates, and pyqrack backend integration
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="STIM Integration" icon="chart-network" href="/dialects/stim">
+    Native STIM dialect for efficient stabilizer circuit simulation and quantum error correction
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Squin eDSL" icon="wand-magic-sparkles" href="/dialects/squin">
+    Native quantum circuit eDSL with comprehensive gate library and noise modeling
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Multiple Backends" icon="server" href="/backends/overview">
+    PyQrack CPU/GPU simulation, Cirq integration, and QBraid platform support
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Quick Example
 
-Everything you need to create world-class documentation.
+Create a simple quantum circuit with Squin:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+```python example.py
+from bloqade import squin
 
-## Need inspiration?
+@squin.kernel
+def bell_state():
+    # Allocate two qubits
+    q0 = squin.qalloc()
+    q1 = squin.qalloc()
+    
+    # Create Bell state
+    squin.h(q0)
+    squin.cx(q0, q1)
+    
+    # Measure both qubits
+    m0 = squin.measure(q0)
+    m1 = squin.measure(q1)
+    
+    return (m0, m1)
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+# Run on PyQrack simulator
+from bloqade.pyqrack import device
+
+sim = device()
+results = sim.run(bell_state)
+```
+
+## What You Can Build
+
+<CardGroup cols={3}>
+  <Card title="Quantum Algorithms" icon="atom">
+    Implement quantum algorithms using QASM2, STIM, or Squin eDSL
+  </Card>
+  <Card title="Error Correction" icon="shield-check">
+    Design and validate quantum error correction codes with STIM
+  </Card>
+  <Card title="Noise Analysis" icon="wave-pulse">
+    Model realistic noise channels and analyze circuit fidelity
+  </Card>
+  <Card title="Circuit Compilation" icon="gears">
+    Transform circuits between dialects and optimize for hardware
+  </Card>
+  <Card title="Hardware Simulation" icon="microchip">
+    Simulate circuits on CPU/GPU with PyQrack or cloud backends
+  </Card>
+  <Card title="Validation Tools" icon="magnifying-glass-chart">
+    Verify circuit properties with built-in analysis passes
+  </Card>
+</CardGroup>
+
+## Get Started
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install via uv, pip, or your preferred package manager
+  </Card>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Build your first quantum circuit in minutes
+  </Card>
+  <Card title="Core Concepts" icon="book" href="/concepts/circuits">
+    Learn about circuits, qubits, devices, and tasks
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/device">
+    Explore the complete API documentation
+  </Card>
+</CardGroup>

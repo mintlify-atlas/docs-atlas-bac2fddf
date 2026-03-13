@@ -1,0 +1,95 @@
+---
+title: Introduction
+description: Welcome to Bloqade Circuit - A component package of QuEra's Neutral Atom SDK for quantum circuit programming
+---
+
+Bloqade Circuit is a Python SDK for quantum circuit programming on neutral atom quantum computers. It provides a set of embedded domain-specific languages (eDSLs) for programming neutral atom quantum computers, designed to be high-level and user-friendly while abstracting away the complexities of quantum computing.
+
+## What is Bloqade Circuit?
+
+Bloqade Circuit provides the core components for representing and executing quantum circuits. It's part of the broader Bloqade ecosystem by QuEra Computing and offers:
+
+<CardGroup cols={2}>
+  <Card title="Multiple Dialects" icon="language">
+    Support for QASM2, STIM, and native circuit representations with extensible dialect system
+  </Card>
+  <Card title="High-Performance Simulation" icon="gauge-high">
+    PyQrack-based simulation backend with both CPU and GPU acceleration options
+  </Card>
+  <Card title="Flexible Architecture" icon="diagram-project">
+    Stack-based or dynamic memory allocation for different quantum circuit needs
+  </Card>
+  <Card title="Rich Gate Set" icon="grid">
+    Comprehensive quantum gate library including standard gates and custom gate definitions
+  </Card>
+</CardGroup>
+
+## Key Features
+
+### QASM2 Dialect
+
+Bloqade Circuit includes a full-featured QASM2 implementation with:
+
+- **Parser and AST**: Load QASM2 files or strings and work with structured representations
+- **Gate Extensions**: Support for parallel gates, noise models, and custom gate definitions
+- **Emission**: Convert Python circuit definitions back to QASM2 format
+
+### Simulation Backends
+
+Multiple simulation options powered by PyQrack:
+
+- **Stack Memory Simulator**: For circuits with known qubit counts (optimized performance)
+- **Dynamic Memory Simulator**: For circuits with dynamic qubit allocation
+- **State Vector Access**: Extract full quantum state information
+- **Pauli Expectation Values**: Compute observable measurements
+
+### Integration Ecosystem
+
+Bloqade Circuit integrates with popular quantum computing frameworks:
+
+- **Cirq**: Convert between Cirq and Bloqade representations
+- **qBraid**: Cross-platform quantum programming support
+- **STIM**: Stabilizer circuit simulation
+
+## Architecture
+
+Bloqade Circuit is built on the Kirin IR (Intermediate Representation) framework, which provides:
+
+- Type-safe quantum circuit construction
+- Dialect-based extensibility
+- Compilation passes and optimizations
+- Device abstraction layer
+
+<Note>
+  **Early Development**: Bloqade Circuit is in active development. APIs and features are subject to change. Feedback and contributions are welcome!
+</Note>
+
+## Use Cases
+
+Bloqade Circuit is ideal for:
+
+- **Algorithm Development**: Rapidly prototype quantum algorithms with high-level abstractions
+- **Circuit Compilation**: Transform and optimize quantum circuits for neutral atom hardware
+- **Simulation Studies**: Test quantum algorithms with high-performance simulation
+- **Education**: Learn quantum computing with intuitive Python-based circuit construction
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Bloqade Circuit and optional dependencies
+  </Card>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Build your first quantum circuit in minutes
+  </Card>
+</CardGroup>
+
+## Community and Support
+
+- **Documentation**: [https://bloqade.quera.com/latest/](https://bloqade.quera.com/latest/)
+- **GitHub**: [QuEraComputing/bloqade-circuit](https://github.com/QuEraComputing/bloqade-circuit)
+- **Issues**: Report bugs and request features on GitHub
+
+## License
+
+Bloqade Circuit is released under the Apache License 2.0 with LLVM Exceptions.

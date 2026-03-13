@@ -1,0 +1,430 @@
+---
+title: 'Noise Modeling'
+description: 'Add realistic noise to quantum circuits with depolarizing channels, bit flips, and Pauli channels'
+---
+
+Bloqade Circuit provides comprehensive noise modeling capabilities to simulate realistic quantum hardware.
+
+## Depolarizing Noise
+
+Depolarizing noise randomly applies one of the Pauli operators (X, Y, Z) or identity to a qubit:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def depolarizing_channel():
+    q = squin.qalloc(2)
+    
+    squin.h(q[0])
+    
+    # Apply 10% depolarizing noise to first qubit
+    squin.depolarize(0.1, q[0])
+    
+    squin.cx(q[0], q[1])
+
+sim = StackMemorySimulator(min_qubits=2)
+ket = sim.state_vector(depolarizing_channel)
+```
+
+<Note>
+The parameter `p` represents the total probability that an error occurs. The noise equally distributes between X, Y, and Z errors.
+</Note>
+
+### Two-Qubit Depolarizing Channel
+
+Apply correlated depolarizing noise to pairs of qubits:
+
+```python
+@squin.kernel
+def two_qubit_depolarizing():
+    q = squin.qalloc(4)
+    
+    squin.broadcast.h(q)
+    
+    # Apply 15% two-qubit depolarizing noise
+    squin.depolarize2(0.15, [q[0], q[2]], [q[1], q[3]])
+```
+
+## Single-Qubit Pauli Channel
+
+Apply specific Pauli errors with custom probabilities:
+
+<Steps>
+
+<Step title="Define the circuit">
+```python
+from bloqade import squin
+
+@squin.kernel
+def pauli_channel_example():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+```
+</Step>
+
+<Step title="Add Pauli channel noise">
+```python
+    # Apply Pauli noise with specific probabilities
+    # px: probability of X error
+    # py: probability of Y error  
+    # pz: probability of Z error
+    # Probability of no error: 1 - (px + py + pz)
+    squin.single_qubit_pauli_channel(0.1, 0.12, 0.13, q[0])
+```
+</Step>
+
+<Step title="Simulate with noise">
+```python
+from bloqade.pyqrack import StackMemorySimulator
+import numpy as np
+
+# Use seeded RNG for reproducible noise
+rng = np.random.default_rng(seed=42)
+sim = StackMemorySimulator(min_qubits=1, rng_state=rng)
+ket = sim.state_vector(pauli_channel_example)
+```
+</Step>
+
+</Steps>
+
+### Example: Different Error Rates
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def custom_pauli_noise():
+    q = squin.qalloc(3)
+    
+    squin.broadcast.h(q)
+    
+    # Predominantly X errors
+    squin.single_qubit_pauli_channel(0.2, 0.05, 0.05, q[0])
+    
+    # Predominantly phase (Z) errors
+    squin.single_qubit_pauli_channel(0.02, 0.02, 0.15, q[1])
+    
+    # Balanced noise
+    squin.single_qubit_pauli_channel(0.1, 0.1, 0.1, q[2])
+```
+
+## Bit Flip Channel
+
+A bit flip channel applies only X errors:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def bit_flip_example():
+    q = squin.qalloc(1)
+    
+    # 100% probability of bit flip
+    squin.bit_flip(1.0, q[0])
+    
+    # This is equivalent to applying an X gate followed by 
+    # another Pauli channel with py + pz = 0
+    squin.single_qubit_pauli_channel(0.0, 1.0, 0.0, q[0])
+    
+    # Measure the qubit
+    return squin.broadcast.measure(q)
+
+sim = StackMemorySimulator(min_qubits=1)
+result = sim.run(bit_flip_example)
+print(f"Result: {result[0]}")  # Should be 0 (flipped twice)
+```
+
+## Two-Qubit Pauli Channel
+
+Model correlated errors on two-qubit gates:
+
+```python
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def two_qubit_pauli_channel():
+    q = squin.qalloc(2)
+    
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    
+    # Define probabilities for all 15 two-qubit Pauli errors
+    # Order: IX, IY, IZ, XI, XX, XY, XZ, YI, YX, YY, YZ, ZI, ZX, ZY, ZZ
+    error_probs = [
+        0.036, 0.007, 0.035, 0.022,
+        0.063, 0.024, 0.006, 0.033,
+        0.014, 0.019, 0.023, 0.058,
+        0.0,   0.0,   0.064
+    ]
+    
+    squin.two_qubit_pauli_channel(error_probs, q[0], q[1])
+    
+    squin.broadcast.measure(q)
+
+# Export to Cirq for verification
+circuit = emit_circuit(two_qubit_pauli_channel)
+print(circuit)
+```
+
+<Warning>
+The probabilities in the two-qubit Pauli channel must sum to at most 1.0. The remaining probability (1 - sum) is the probability of no error (identity on both qubits).
+</Warning>
+
+## Qubit Loss
+
+Model atom loss in neutral atom systems:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator, PyQrackQubit
+
+@squin.kernel
+def qubit_loss_example():
+    q = squin.qalloc(1)
+    
+    # 100% probability of qubit loss
+    squin.qubit_loss(1.0, q[0])
+    
+    return q[0]
+
+sim = StackMemorySimulator(min_qubits=1)
+qubit = sim.run(qubit_loss_example)
+
+assert isinstance(qubit, PyQrackQubit)
+assert not qubit.is_active()  # Qubit was lost
+```
+
+### Correlated Qubit Loss
+
+Model correlated loss events affecting multiple qubits:
+
+```python
+import numpy as np
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def correlated_loss():
+    q = squin.qalloc(5)
+    
+    # First 4 qubits experience correlated loss
+    # Either all are lost together or all survive
+    squin.correlated_qubit_loss(0.5, q[0:4])
+    
+    return q
+
+# Seed determines if loss occurs
+rng = np.random.default_rng(seed=2)  # This seed causes loss
+sim = StackMemorySimulator(min_qubits=5, rng_state=rng)
+qubits = sim.run(correlated_loss)
+
+# First 4 qubits are lost, 5th survives
+for i, q in enumerate(qubits[:4]):
+    assert not q.is_active(), f"Qubit {i} should be lost"
+assert qubits[4].is_active(), "Qubit 4 should be active"
+```
+
+### Broadcast Correlated Loss
+
+Apply correlated loss to multiple groups:
+
+```python
+@squin.kernel
+def broadcast_correlated_loss():
+    q = squin.qalloc(6)
+    
+    # Two groups with independent correlated loss
+    q1 = q[:3]  # First group
+    q2 = q[3:]  # Second group
+    
+    # Each group independently has 50% chance of loss
+    squin.broadcast.correlated_qubit_loss(0.5, [q1, q2])
+    
+    return q
+```
+
+## Noise in Circuit Construction
+
+Combine gates and noise for realistic simulations:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+import numpy as np
+
+@squin.kernel
+def noisy_bell_state():
+    q = squin.qalloc(2)
+    
+    # Perfect Hadamard
+    squin.h(q[0])
+    
+    # Single-qubit noise after Hadamard
+    squin.depolarize(0.01, q[0])
+    
+    # CNOT gate
+    squin.cx(q[0], q[1])
+    
+    # Two-qubit depolarizing noise after CNOT
+    squin.depolarize2(0.02, [q[0]], [q[1]])
+    
+    # Measurement noise
+    squin.single_qubit_pauli_channel(0.005, 0.005, 0.005, q[0])
+    squin.single_qubit_pauli_channel(0.005, 0.005, 0.005, q[1])
+
+# Run with reproducible randomness
+rng = np.random.default_rng(seed=12345)
+sim = StackMemorySimulator(min_qubits=2, rng_state=rng)
+
+# Get density matrix representation
+task = sim.task(noisy_bell_state)
+qubits = task.run()
+rho = sim.reduced_density_matrix(qubits)
+print(f"Density matrix shape: {rho.shape}")  # (4, 4)
+```
+
+## Noise Models for Different Hardware
+
+<Tabs>
+  <Tab title="Neutral Atoms">
+    ```python
+    from bloqade import squin
+
+    @squin.kernel
+    def neutral_atom_noise():
+        q = squin.qalloc(2)
+        
+        # Atom preparation fidelity
+        squin.qubit_loss(0.01, q[0])
+        squin.qubit_loss(0.01, q[1])
+        
+        # Global Rydberg operations
+        squin.h(q[0])
+        squin.depolarize(0.005, q[0])
+        
+        # Two-qubit gate with higher error rate
+        squin.cz(q[0], q[1])
+        squin.depolarize2(0.03, [q[0]], [q[1]])
+        
+        # Measurement errors
+        squin.single_qubit_pauli_channel(0.02, 0.0, 0.0, q[0])
+        squin.single_qubit_pauli_channel(0.02, 0.0, 0.0, q[1])
+    ```
+  </Tab>
+  
+  <Tab title="Superconducting">
+    ```python
+    @squin.kernel
+    def superconducting_noise():
+        q = squin.qalloc(2)
+        
+        # Single-qubit gate with T1/T2 decoherence
+        squin.h(q[0])
+        squin.depolarize(0.001, q[0])
+        
+        # Two-qubit gate (typically higher error)
+        squin.cx(q[0], q[1])
+        squin.depolarize2(0.01, [q[0]], [q[1]])
+        
+        # Readout errors
+        squin.single_qubit_pauli_channel(0.015, 0.0, 0.0, q[0])
+        squin.single_qubit_pauli_channel(0.015, 0.0, 0.0, q[1])
+    ```
+  </Tab>
+  
+  <Tab title="Ion Traps">
+    ```python
+    @squin.kernel
+    def ion_trap_noise():
+        q = squin.qalloc(2)
+        
+        # Very high-fidelity single-qubit gates
+        squin.h(q[0])
+        squin.depolarize(0.0001, q[0])
+        
+        # High-fidelity two-qubit gates
+        squin.cx(q[0], q[1])
+        squin.depolarize2(0.001, [q[0]], [q[1]])
+        
+        # Low measurement errors
+        squin.single_qubit_pauli_channel(0.001, 0.0, 0.0, q[0])
+        squin.single_qubit_pauli_channel(0.001, 0.0, 0.0, q[1])
+    ```
+  </Tab>
+</Tabs>
+
+## Analyzing Noisy Circuits
+
+<Steps>
+
+<Step title="Run many shots">
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def noisy_circuit():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+    squin.depolarize(0.1, q[0])
+    return squin.qubit.measure(q[0])
+
+sim = StackMemorySimulator(min_qubits=1)
+task = sim.task(noisy_circuit)
+```
+</Step>
+
+<Step title="Collect statistics">
+```python
+results = task.batch_run(10000)
+print(f"P(0) = {results[False]:.4f}")
+print(f"P(1) = {results[True]:.4f}")
+```
+</Step>
+
+<Step title="Compute state fidelity">
+```python
+# For density matrix simulations
+task2 = sim.task(noisy_circuit)
+state = task2.batch_state(1000)
+print(f"Mixed state eigenvalues: {state.eigenvalues}")
+```
+</Step>
+
+</Steps>
+
+## Noise Reference
+
+<AccordionGroup>
+  <Accordion title="Single-Qubit Noise">
+    - `squin.depolarize(p, qubits)` - Depolarizing channel
+    - `squin.single_qubit_pauli_channel(px, py, pz, qubits)` - Custom Pauli noise
+    - `squin.bit_flip(p, qubits)` - Bit flip (X error only)
+    - `squin.qubit_loss(p, qubits)` - Atom loss
+  </Accordion>
+  
+  <Accordion title="Two-Qubit Noise">
+    - `squin.depolarize2(p, controls, targets)` - Two-qubit depolarizing
+    - `squin.two_qubit_pauli_channel(probs, controls, targets)` - Custom two-qubit Pauli errors
+  </Accordion>
+  
+  <Accordion title="Correlated Noise">
+    - `squin.correlated_qubit_loss(p, qubit_groups)` - Correlated atom loss
+    - `squin.broadcast.correlated_qubit_loss(p, groups)` - Broadcast correlated loss
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Backend Usage" icon="server" href="/examples/backend-usage">
+    Run circuits on different simulators
+  </Card>
+  <Card title="Basic Circuits" icon="circuit-board" href="/examples/basic-circuits">
+    Learn fundamental circuit patterns
+  </Card>
+</CardGroup>

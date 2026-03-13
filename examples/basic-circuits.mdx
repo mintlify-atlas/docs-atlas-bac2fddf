@@ -1,0 +1,211 @@
+---
+title: 'Basic Circuits'
+description: 'Learn how to create basic quantum circuits including Bell states, GHZ states, and simple superposition'
+---
+
+This guide shows you how to create fundamental quantum circuits using Bloqade Circuit.
+
+## Bell State
+
+A Bell state is a maximally entangled two-qubit state. Here's how to create the standard Bell state |Φ+⟩ = (|00⟩ + |11⟩)/√2:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def bell_state():
+    # Allocate 2 qubits
+    q = squin.qalloc(2)
+    
+    # Apply Hadamard to first qubit
+    squin.h(q[0])
+    
+    # Apply CNOT with first qubit as control
+    squin.cx(q[0], q[1])
+
+# Simulate and get the state vector
+sim = StackMemorySimulator(min_qubits=2)
+ket = sim.state_vector(bell_state)
+
+# The state vector will be approximately [1/√2, 0, 0, 1/√2]
+print(f"State vector: {ket}")
+```
+
+## GHZ State
+
+The Greenberger-Horne-Zeilinger (GHZ) state is a maximally entangled state of three or more qubits. For n qubits, the GHZ state is (|0...0⟩ + |1...1⟩)/√2:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+import math
+
+@squin.kernel
+def ghz_state():
+    n = 4  # Number of qubits
+    q = squin.qalloc(n)
+    
+    # Apply Hadamard to first qubit
+    squin.h(q[0])
+    
+    # Create entanglement chain with CNOT gates
+    for i in range(n - 1):
+        squin.cx(q[i], q[i + 1])
+
+# Simulate the circuit
+sim = StackMemorySimulator(min_qubits=4)
+ket = sim.state_vector(ghz_state)
+
+# Verify the GHZ state
+print(f"|0000⟩ amplitude: {abs(ket[0])**2:.4f}")  # Should be ~0.5
+print(f"|1111⟩ amplitude: {abs(ket[-1])**2:.4f}") # Should be ~0.5
+```
+
+<Note>
+You can also use `squin.cy` (controlled-Y) or `squin.cz` (controlled-Z) gates with appropriate basis changes to create GHZ states.
+</Note>
+
+### GHZ with CZ Gates
+
+You can create a GHZ state using CZ gates instead of CNOT gates:
+
+```python
+@squin.kernel
+def ghz_with_cz():
+    n = 4
+    q = squin.qalloc(n)
+    
+    squin.h(q[0])
+    
+    for i in range(n - 1):
+        squin.h(q[i + 1])
+        squin.cz(q[i], q[i + 1])
+        squin.h(q[i + 1])
+
+sim = StackMemorySimulator(min_qubits=4)
+ket = sim.state_vector(ghz_with_cz)
+```
+
+## Simple Superposition
+
+### Single Qubit Superposition
+
+Create an equal superposition state on a single qubit:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def superposition():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+
+sim = StackMemorySimulator(min_qubits=1)
+ket = sim.state_vector(superposition)
+
+# State vector will be [1/√2, 1/√2]
+print(f"Probability of |0⟩: {abs(ket[0])**2:.4f}")  # 0.5
+print(f"Probability of |1⟩: {abs(ket[1])**2:.4f}")  # 0.5
+```
+
+### Multi-Qubit Superposition
+
+Create an equal superposition across all basis states:
+
+```python
+@squin.kernel
+def uniform_superposition():
+    q = squin.qalloc(4)
+    # Apply Hadamard to all qubits using broadcast
+    squin.broadcast.h(q)
+
+sim = StackMemorySimulator(min_qubits=4)
+ket = sim.state_vector(uniform_superposition)
+
+# Each of the 16 basis states has probability 1/16
+for i, amplitude in enumerate(ket):
+    print(f"|{i:04b}⟩: {abs(amplitude)**2:.4f}")  # All ~0.0625
+```
+
+## Coin Flip Circuit
+
+Create a quantum coin flip by measuring a qubit in superposition:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def coinflip():
+    qubit = squin.qalloc(1)[0]
+    squin.h(qubit)
+    return squin.qubit.measure(qubit)
+
+# Run multiple times to see random results
+emulator = StackMemorySimulator(min_qubits=1)
+task = emulator.task(coinflip)
+results = task.batch_run(1000)
+
+print(f"True: {results[True]:.2%}")   # ~50%
+print(f"False: {results[False]:.2%}") # ~50%
+```
+
+## Working with State Vectors
+
+<Steps>
+
+<Step title="Create a circuit">
+Define your quantum circuit using the `@squin.kernel` decorator:
+
+```python
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(3)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.cx(q[0], q[2])
+    return q
+```
+</Step>
+
+<Step title="Initialize the simulator">
+Create a simulator with the required number of qubits:
+
+```python
+sim = StackMemorySimulator(min_qubits=3)
+```
+</Step>
+
+<Step title="Get the state vector">
+Run the circuit and extract the state vector:
+
+```python
+ket = sim.state_vector(my_circuit)
+```
+</Step>
+
+<Step title="Analyze the results">
+Inspect amplitudes and probabilities:
+
+```python
+for i, amplitude in enumerate(ket):
+    probability = abs(amplitude)**2
+    if probability > 1e-6:
+        print(f"|{i:03b}⟩: {probability:.4f}")
+```
+</Step>
+
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quantum Gates" icon="wave-square" href="/examples/quantum-gates">
+    Learn about all available quantum gates
+  </Card>
+  <Card title="Noise Modeling" icon="signal" href="/examples/noise-modeling">
+    Add realistic noise to your circuits
+  </Card>
+</CardGroup>

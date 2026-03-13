@@ -1,0 +1,179 @@
+---
+title: Native Dialects
+description: Low-level gate dialect for native quantum operations
+---
+
+The native dialect provides low-level quantum gate operations that compile directly to hardware-specific instructions. It forms the foundation for higher-level quantum operations in Bloqade Circuit.
+
+## Overview
+
+The `native.gate` dialect defines fundamental quantum gate operations using the Kirin IR framework. These operations are designed to be compiled efficiently to hardware-native instructions.
+
+## Dialect Structure
+
+The native dialect is defined in the `bloqade.native.dialects.gate` module:
+
+```python
+from kirin import ir
+
+dialect = ir.Dialect("native.gate")
+```
+
+## Core Statements
+
+The dialect provides three fundamental statement types that represent hardware-native operations:
+
+### CZ Statement
+
+Controlled-Z gate operation for multi-qubit entanglement.
+
+```python
+from bloqade.native.dialects.gate import CZ
+```
+
+**Attributes:**
+- `controls`: List of control qubits
+- `targets`: List of target qubits
+
+**Type Signature:**
+```python
+CZ(
+    controls: IList[Qubit, N],
+    targets: IList[Qubit, N]
+)
+```
+
+### R Statement
+
+General rotation gate around an arbitrary axis in the XY plane.
+
+```python
+from bloqade.native.dialects.gate import R
+```
+
+**Attributes:**
+- `axis_angle`: Angle defining the rotation axis (in turns, 0-1)
+- `rotation_angle`: Rotation angle around the axis (in turns)
+- `qubits`: List of target qubits
+
+**Type Signature:**
+```python
+R(
+    axis_angle: float,
+    rotation_angle: float,
+    qubits: IList[Qubit, Any]
+)
+```
+
+**Axis Angles:**
+- `0.0` = X-axis rotation (RX)
+- `0.25` = Y-axis rotation (RY)
+- `0.5` = -X-axis rotation
+- `0.75` = -Y-axis rotation
+
+### Rz Statement
+
+Z-axis rotation gate.
+
+```python
+from bloqade.native.dialects.gate import Rz
+```
+
+**Attributes:**
+- `rotation_angle`: Rotation angle around Z-axis (in turns)
+- `qubits`: List of target qubits
+
+**Type Signature:**
+```python
+Rz(
+    rotation_angle: float,
+    qubits: IList[Qubit, Any]
+)
+```
+
+## Lowering Interface
+
+The dialect provides a lowering interface for converting Python function calls to IR operations:
+
+```python
+from bloqade.native.dialects.gate import _interface as native
+from kirin.dialects import ilist
+from bloqade import qubit
+
+# Use in kernel functions
+@kernel
+def my_operation(q: qubit.Qubit):
+    # Apply RX rotation (axis_angle=0.0)
+    native.r(0.0, 0.25, ilist.IList([q]))  # π/2 rotation
+    
+    # Apply RZ rotation
+    native.rz(0.5, ilist.IList([q]))  # π rotation
+    
+    # Apply CZ gate
+    native.cz(
+        ilist.IList([control_qubit]),
+        ilist.IList([target_qubit])
+    )
+```
+
+## Usage with Kernel Decorator
+
+Native dialect operations must be used within functions decorated with `@kernel`:
+
+```python
+from bloqade.native import kernel
+from bloqade.native.dialects.gate import _interface as native
+from bloqade import qubit
+from kirin.dialects import ilist
+
+@kernel
+def custom_gate(q: qubit.Qubit):
+    """Custom gate using native operations."""
+    # Rotation in turns (0.5 turns = π radians)
+    native.r(0.0, 0.5, ilist.IList([q]))  # RX(π)
+    native.rz(0.25, ilist.IList([q]))     # RZ(π/2)
+```
+
+## Angle Conventions
+
+The native dialect uses **turns** (full rotations) rather than radians:
+
+- 1 turn = 2π radians = 360 degrees
+- 0.5 turns = π radians = 180 degrees
+- 0.25 turns = π/2 radians = 90 degrees
+
+Conversion from radians to turns:
+```python
+turns = radians / (2 * math.pi)
+```
+
+## Integration with Kirin IR
+
+The native dialect integrates with the Kirin compiler infrastructure:
+
+```python
+from kirin import ir
+from bloqade.native.dialects.gate import dialect
+
+# The dialect can be used in IR dialect groups
+@ir.dialect_group([dialect])
+def my_compiler_pass(self):
+    # Define custom compilation passes
+    pass
+```
+
+## Design Philosophy
+
+The native dialect is designed with several principles:
+
+1. **Hardware Alignment**: Operations map directly to hardware capabilities
+2. **Minimal Set**: Only essential operations (R, Rz, CZ) are provided
+3. **Composability**: Higher-level gates are built from these primitives
+4. **Type Safety**: Strong typing ensures correctness at compile time
+5. **Efficient Compilation**: Direct lowering to hardware instructions
+
+## See Also
+
+- [Native Stdlib](/api/native/stdlib) - High-level quantum gates built on native dialect
+- [Kernel Decorator](/api/native/stdlib#kernel-decorator) - Compiling functions to native kernels
+- [Qubit Operations](/api/qubit/operations) - Working with qubits

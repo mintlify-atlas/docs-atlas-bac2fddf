@@ -1,0 +1,546 @@
+---
+title: 'Backend Usage'
+description: 'Learn how to run circuits on PyQrack, Cirq, and other backends with examples comparing outputs'
+---
+
+Bloqade Circuit supports multiple quantum simulation backends, allowing you to choose the best tool for your needs.
+
+## PyQrack Backend
+
+PyQrack is a high-performance quantum simulator optimized for speed:
+
+### Basic Usage
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+
+# Create simulator with minimum qubit allocation
+sim = StackMemorySimulator(min_qubits=2)
+ket = sim.state_vector(my_circuit)
+
+print(f"State vector: {ket}")
+```
+
+### Stack Memory vs Dynamic Memory
+
+<Tabs>
+  <Tab title="Stack Memory">
+    Best for circuits with known qubit count:
+    
+    ```python
+    from bloqade.pyqrack import StackMemorySimulator
+
+    # Pre-allocate qubits for better performance
+    sim = StackMemorySimulator(min_qubits=5)
+    
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(5)
+        squin.broadcast.h(q)
+    
+    ket = sim.state_vector(circuit)
+    ```
+  </Tab>
+  
+  <Tab title="Dynamic Memory">
+    Best for circuits with variable qubit allocation:
+    
+    ```python
+    from bloqade.pyqrack import DynamicMemorySimulator
+
+    # Qubits allocated dynamically as needed
+    sim = DynamicMemorySimulator()
+    
+    @squin.kernel
+    def circuit():
+        q1 = squin.qalloc(2)
+        squin.h(q1[0])
+        q2 = squin.qalloc(3)
+        squin.broadcast.x(q2)
+    
+    ket = sim.state_vector(circuit)
+    ```
+  </Tab>
+</Tabs>
+
+### Extracting Quantum States
+
+<Steps>
+
+<Step title="State Vector Extraction">
+```python
+import numpy as np
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def ghz_state():
+    q = squin.qalloc(4)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.cx(q[0], q[2])
+    squin.cx(q[0], q[3])
+    return q
+
+sim = StackMemorySimulator(min_qubits=4)
+ket = sim.state_vector(ghz_state)
+
+# Verify GHZ state: |0000⟩ + |1111⟩
+print(f"|0000⟩: {abs(ket[0])**2:.4f}")   # ~0.5
+print(f"|1111⟩: {abs(ket[-1])**2:.4f}")  # ~0.5
+```
+</Step>
+
+<Step title="Reduced Density Matrix">
+```python
+@squin.kernel
+def entangled_system():
+    q = squin.qalloc(6)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.cx(q[0], q[3])
+    squin.cx(q[0], q[4])
+    return q
+
+sim = StackMemorySimulator(min_qubits=6)
+task = sim.task(entangled_system)
+qubits = task.run()
+
+# Get reduced density matrix for subset of qubits
+rho_subset = sim.quantum_state([qubits[0], qubits[1], qubits[3]])
+print(f"Eigenvalues: {rho_subset.eigenvalues}")
+print(f"Eigenvectors shape: {rho_subset.eigenvectors.shape}")
+```
+</Step>
+
+<Step title="Full Density Matrix">
+```python
+@squin.kernel
+def noisy_circuit():
+    q = squin.qalloc(3)
+    squin.broadcast.h(q)
+    squin.depolarize(0.1, q[0])
+    return q
+
+sim = StackMemorySimulator(min_qubits=3)
+task = sim.task(noisy_circuit)
+qubits = task.run()
+
+# Get full density matrix
+rho = sim.reduced_density_matrix(qubits)
+print(f"Density matrix shape: {rho.shape}")  # (8, 8)
+```
+</Step>
+
+</Steps>
+
+### Batch Execution
+
+Run circuits multiple times to gather statistics:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def random_bit():
+    qubit = squin.qalloc(1)[0]
+    squin.h(qubit)
+    return squin.qubit.measure(qubit)
+
+emulator = StackMemorySimulator(min_qubits=1)
+task = emulator.task(random_bit)
+
+# Run 1000 shots
+results = task.batch_run(1000)
+
+print(f"True:  {results[True]:.2%}")   # ~50%
+print(f"False: {results[False]:.2%}")  # ~50%
+print(f"Total: {results[True] + results[False]:.2f}")  # 1.0
+```
+
+### Batch State Averaging
+
+Average quantum states across multiple runs:
+
+```python
+import numpy as np
+
+@squin.kernel
+def stochastic_circuit():
+    qubit = squin.qalloc(2)
+    squin.h(qubit[0])
+    
+    # Measurement introduces randomness
+    bit = squin.qubit.measure(qubit[0])
+    
+    if bit:
+        squin.h(qubit[1])
+    
+    return qubit[1]
+
+sim = StackMemorySimulator(min_qubits=2)
+task = sim.task(stochastic_circuit)
+
+# Average over 1000 runs
+results = task.batch_state(1000)
+
+print(f"Eigenvalues: {results.eigenvalues}")
+print(f"Mixture probabilities: {results.eigenvalues / np.sum(results.eigenvalues)}")
+```
+
+## Cirq Backend
+
+Export circuits to Cirq for visualization and advanced analysis:
+
+### Circuit Conversion
+
+```python
+import cirq
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(3)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.cx(q[0], q[2])
+
+# Convert to Cirq circuit
+cirq_circuit = emit_circuit(my_circuit)
+
+print("Cirq Circuit:")
+print(cirq_circuit)
+
+# Simulate with Cirq
+sim = cirq.Simulator()
+result = sim.simulate(cirq_circuit)
+print(f"\nState vector: {result.state_vector()}")
+```
+
+### Custom Qubit Mapping
+
+Map to specific Cirq qubit types:
+
+```python
+import cirq
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def circuit():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+
+# Use GridQubits instead of LineQubits
+qubits = [cirq.GridQubit(0, 1), cirq.GridQubit(2, 2)]
+cirq_circuit = emit_circuit(circuit, qubits=qubits)
+
+print(f"Qubits: {cirq_circuit.all_qubits()}")
+print(cirq_circuit)
+```
+
+### Handling Return Values
+
+```python
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def circuit_with_measurement():
+    qubit = squin.qalloc(1)[0]
+    squin.h(qubit)
+    return squin.qubit.measure(qubit)
+
+# Ignore return values during conversion
+cirq_circuit = emit_circuit(circuit_with_measurement, ignore_returns=True)
+
+print(cirq_circuit)
+```
+
+## Comparing Backends
+
+Verify consistency across different backends:
+
+```python
+import cirq
+import numpy as np
+import math
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def test_circuit():
+    q = squin.qalloc(3)
+    squin.h(q[0])
+    squin.rx(0.3, q[1])
+    squin.ry(0.5, q[2])
+    squin.cx(q[0], q[1])
+
+# PyQrack simulation
+pyqrack_sim = StackMemorySimulator(min_qubits=3)
+pyqrack_ket = pyqrack_sim.state_vector(test_circuit)
+
+# Cirq simulation
+cirq_circuit = emit_circuit(test_circuit)
+cirq_sim = cirq.Simulator()
+cirq_result = cirq_sim.simulate(cirq_circuit)
+cirq_ket = cirq_result.state_vector()
+
+# Compare results
+fidelity = abs(np.dot(np.conj(pyqrack_ket), cirq_ket))**2
+print(f"State fidelity: {fidelity:.6f}")  # Should be ~1.0
+
+if math.isclose(fidelity, 1.0, abs_tol=1e-6):
+    print("✓ Backends agree!")
+else:
+    print("✗ Backends differ")
+```
+
+### Cross-Backend Verification Example
+
+```python
+import cirq
+import numpy as np
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def rotation_test():
+    q = squin.qalloc(1)
+    squin.rx(0.1, q[0])
+    squin.ry(0.2, q[1])
+    squin.rx(0.3, q[2])
+    return q
+
+# Get state from PyQrack
+emulator = StackMemorySimulator(min_qubits=6)
+task = emulator.task(rotation_test)
+qubits = task.run()
+
+# Canonical ordering [0, 1, 2]
+rho_pyqrack = emulator.quantum_state([qubits[x] for x in [0, 1, 2]])
+
+# Get state from Cirq
+cirq_circuit = cirq.Circuit()
+qbs = cirq.LineQubit.range(3)
+cirq_circuit.append(cirq.rx(0.1)(qbs[0]))
+cirq_circuit.append(cirq.ry(0.2)(qbs[1]))
+cirq_circuit.append(cirq.rx(0.3)(qbs[2]))
+state_cirq = cirq.Simulator().simulate(cirq_circuit).state_vector()
+
+# Verify equivalence
+assert cirq.equal_up_to_global_phase(state_cirq, rho_pyqrack[1][:, 0])
+print("✓ States match!")
+```
+
+## Loading Cirq Circuits into Bloqade
+
+Import existing Cirq circuits:
+
+```python
+import cirq
+from bloqade.cirq_utils import load_circuit
+from bloqade.pyqrack import StackMemorySimulator
+
+# Create a Cirq circuit
+qubits = cirq.LineQubit.range(2)
+cirq_circuit = cirq.Circuit(
+    cirq.H(qubits[0]),
+    cirq.CNOT(qubits[0], qubits[1]),
+    cirq.measure(*qubits)
+)
+
+# Load into Bloqade
+kernel = load_circuit(cirq_circuit)
+
+# Simulate with PyQrack
+sim = StackMemorySimulator(min_qubits=2)
+ket = sim.state_vector(kernel)
+print(f"State vector: {ket}")
+```
+
+## QASM2 Backend
+
+Use QASM2 for interoperability:
+
+### Basic QASM2 Circuit
+
+```python
+from bloqade import qasm2
+
+@qasm2.main
+def qasm_circuit():
+    q = qasm2.qreg(3)
+    
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    qasm2.cx(q[0], q[2])
+
+print(qasm_circuit.to_qasm())
+```
+
+### Extended QASM2 with Parallel Gates
+
+```python
+import math
+from bloqade import qasm2
+
+@qasm2.extended
+def parallel_gates():
+    q = qasm2.qreg(4)
+    
+    # Parallel CZ gates
+    qasm2.parallel.cz(ctrls=[q[0], q[2]], qargs=[q[1], q[3]])
+    
+    # Parallel single-qubit rotations
+    qasm2.parallel.u([q[0], q[1]], theta=0.5, phi=0.2, lam=0.1)
+    qasm2.parallel.rz([q[0], q[1]], 0.5)
+```
+
+## Performance Comparison
+
+```python
+import time
+import cirq
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def benchmark_circuit():
+    n = 10
+    q = squin.qalloc(n)
+    squin.broadcast.h(q)
+    for i in range(n-1):
+        squin.cx(q[i], q[i+1])
+
+# Benchmark PyQrack
+start = time.time()
+pyqrack_sim = StackMemorySimulator(min_qubits=10)
+pyqrack_ket = pyqrack_sim.state_vector(benchmark_circuit)
+pyqrack_time = time.time() - start
+
+# Benchmark Cirq
+start = time.time()
+cirq_circuit = emit_circuit(benchmark_circuit)
+cirq_sim = cirq.Simulator()
+cirq_result = cirq_sim.simulate(cirq_circuit)
+cirq_time = time.time() - start
+
+print(f"PyQrack: {pyqrack_time:.4f}s")
+print(f"Cirq:    {cirq_time:.4f}s")
+print(f"Speedup: {cirq_time/pyqrack_time:.2f}x")
+```
+
+## Backend Selection Guide
+
+<CardGroup cols={3}>
+  <Card title="PyQrack" icon="bolt">
+    **Best for:**
+    - Large circuits (>20 qubits)
+    - Production simulations
+    - Batch execution
+    - Performance-critical code
+    
+    **Features:**
+    - GPU acceleration support
+    - Efficient state extraction
+    - Density matrix simulation
+  </Card>
+  
+  <Card title="Cirq" icon="chart-line">
+    **Best for:**
+    - Circuit visualization
+    - Debugging
+    - Analysis and metrics
+    - Integration with Google tools
+    
+    **Features:**
+    - Rich visualization
+    - Extensive gate library
+    - Circuit optimization
+  </Card>
+  
+  <Card title="QASM2" icon="code">
+    **Best for:**
+    - Hardware submission
+    - Cross-platform compatibility
+    - Legacy systems
+    - Standard interchange
+    
+    **Features:**
+    - Universal format
+    - Hardware support
+    - Text-based
+  </Card>
+</CardGroup>
+
+## Advanced Backend Features
+
+### Reproducible Randomness
+
+```python
+import numpy as np
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def noisy_circuit():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.depolarize(0.1, q[0])
+    squin.cx(q[0], q[1])
+
+# Reproducible results with seeded RNG
+rng = np.random.default_rng(seed=42)
+sim = StackMemorySimulator(min_qubits=2, rng_state=rng)
+
+ket1 = sim.state_vector(noisy_circuit)
+ket2 = sim.state_vector(noisy_circuit)
+
+# Results will differ (noise is random)
+print(f"Run 1: {ket1}")
+print(f"Run 2: {ket2}")
+```
+
+### Memory Management
+
+```python
+from bloqade.pyqrack import StackMemorySimulator
+
+# Pre-allocate more qubits than needed for dynamic circuits
+sim = StackMemorySimulator(min_qubits=10)
+
+@squin.kernel
+def variable_circuit(n: int):
+    q = squin.qalloc(n)
+    squin.broadcast.h(q)
+
+# Can run circuits with different sizes
+ket1 = sim.state_vector(lambda: variable_circuit(3))
+ket2 = sim.state_vector(lambda: variable_circuit(5))
+ket3 = sim.state_vector(lambda: variable_circuit(10))
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Basic Circuits" icon="circuit-board" href="/examples/basic-circuits">
+    Learn fundamental circuit construction
+  </Card>
+  <Card title="Noise Modeling" icon="signal" href="/examples/noise-modeling">
+    Add realistic noise to simulations
+  </Card>
+</CardGroup>

@@ -1,0 +1,371 @@
+---
+title: STIM Dialect
+description: STIM stabilizer circuit support in Bloqade Circuit
+---
+
+The STIM dialect provides support for [STIM](https://github.com/quantumlib/Stim), a fast stabilizer circuit simulator optimized for quantum error correction research.
+
+## Overview
+
+STIM circuits are designed for efficient simulation of Clifford gates and measurements with noise. Key features include:
+
+- **Clifford Gates**: Fast simulation of stabilizer operations
+- **Noise Channels**: Depolarizing noise, Pauli channels, qubit loss
+- **Measurements**: Basis measurements and Pauli product measurements
+- **Error Correction**: Detector and observable annotations
+- **Tableau Representation**: Efficient stabilizer state tracking
+
+## Creating STIM Circuits
+
+Use the `@stim.main` decorator to define STIM circuits:
+
+```python
+from bloqade import stim
+
+@stim.main
+def bell_state():
+    stim.h(targets=(0,), dagger=False)
+    stim.cx(controls=(0,), targets=(1,), dagger=False)
+    stim.mz(p=0.0, targets=(0, 1))
+```
+
+## Gate Operations
+
+### Single-Qubit Clifford Gates
+
+All single-qubit gates accept a `targets` tuple and optional `dagger` parameter:
+
+```python
+# Pauli gates
+stim.x(targets=(0, 1, 2), dagger=False)  # X gate
+stim.y(targets=(0, 1, 2), dagger=False)  # Y gate
+stim.z(targets=(0, 1, 2), dagger=False)  # Z gate
+
+# Hadamard
+stim.h(targets=(0, 1), dagger=False)
+
+# Phase gates
+stim.s(targets=(0,), dagger=False)   # S gate
+stim.s(targets=(0,), dagger=True)    # S† gate
+
+# Square root gates
+stim.sqrt_x(targets=(0,), dagger=False)  # √X
+stim.sqrt_y(targets=(0,), dagger=False)  # √Y
+stim.sqrt_z(targets=(0,), dagger=False)  # √Z
+
+# Identity
+stim.identity(targets=(0, 1, 2), dagger=False)
+```
+
+<Tabs>
+  <Tab title="X Gate">
+    ```python
+    @stim.main
+    def test_x():
+        stim.x(targets=(0, 1, 2, 3), dagger=False)
+    ```
+    Output:
+    ```
+    X 0 1 2 3
+    ```
+  </Tab>
+  <Tab title="Hadamard">
+    ```python
+    @stim.main
+    def test_h():
+        stim.h(targets=(0, 1), dagger=False)
+    ```
+    Output:
+    ```
+    H 0 1
+    ```
+  </Tab>
+</Tabs>
+
+### Two-Qubit Gates
+
+Two-qubit gates require separate `controls` and `targets` tuples:
+
+```python
+# Controlled gates
+stim.cx(controls=(0,), targets=(1,), dagger=False)  # CNOT
+stim.cy(controls=(0,), targets=(1,), dagger=False)  # Controlled-Y
+stim.cz(controls=(0,), targets=(1,), dagger=False)  # Controlled-Z
+
+# SWAP
+stim.swap(targets=(0, 1), dagger=False)
+```
+
+### Pauli String Gates
+
+Apply Pauli product operations:
+
+```python
+# Create a Pauli string
+ps = stim.pauli_string(
+    string=('X', 'Y', 'Z'),
+    flipped=(False, False, False),
+    targets=(0, 1, 2)
+)
+
+# Apply stabilizer Pauli product
+stim.spp(targets=(ps,), dagger=False)
+```
+
+## Measurements
+
+### Basis Measurements
+
+Measure qubits in computational, X, or Y basis:
+
+```python
+# Z-basis measurement (computational basis)
+stim.mz(p=0.0, targets=(0, 1, 2))
+
+# X-basis measurement
+stim.mx(p=0.0, targets=(0, 1))
+
+# Y-basis measurement
+stim.my(p=0.0, targets=(0, 1))
+```
+
+The `p` parameter adds measurement error probability.
+
+### Two-Qubit Measurements
+
+```python
+# Bell basis measurements
+stim.mxx(p=0.0, targets=(0, 1))  # Measure XX
+stim.myy(p=0.0, targets=(0, 1))  # Measure YY
+stim.mzz(p=0.0, targets=(0, 1))  # Measure ZZ
+```
+
+### Pauli Product Measurements
+
+Measure arbitrary Pauli products:
+
+```python
+ps = stim.pauli_string(
+    string=('X', 'Y', 'Z'),
+    flipped=(False, False, False),
+    targets=(0, 1, 2)
+)
+stim.mpp(p=0.0, targets=(ps,))
+```
+
+### Resets
+
+Reset qubits to |0⟩ in different bases:
+
+```python
+stim.rz(targets=(0, 1))  # Reset to |0⟩ (Z basis)
+stim.rx(targets=(0,))    # Reset to |+⟩ (X basis)
+stim.ry(targets=(0,))    # Reset to |+i⟩ (Y basis)
+```
+
+## Noise Channels
+
+### Depolarizing Noise
+
+Single-qubit and two-qubit depolarizing channels:
+
+```python
+# Single-qubit depolarizing
+stim.depolarize1(p=0.001, targets=(0, 1, 2))
+
+# Two-qubit depolarizing
+stim.depolarize2(p=0.01, targets=(0, 1, 2, 3))
+```
+
+### Pauli Channels
+
+Custom Pauli error channels:
+
+```python
+# Single-qubit Pauli channel
+stim.pauli_channel1(
+    px=0.001,  # X error probability
+    py=0.001,  # Y error probability
+    pz=0.001,  # Z error probability
+    targets=(0, 1, 2)
+)
+
+# Two-qubit Pauli channel (15 parameters for all Pauli pairs)
+stim.pauli_channel2(
+    pix=0.001, piy=0.001, piz=0.001,
+    pxi=0.001, pxx=0.001, pxy=0.001, pxz=0.001,
+    pyi=0.001, pyx=0.001, pyy=0.001, pyz=0.001,
+    pzi=0.001, pzx=0.001, pzy=0.001, pzz=0.001,
+    targets=(0, 1)
+)
+```
+
+### Specific Error Types
+
+```python
+# Single Pauli errors
+stim.x_error(p=0.001, targets=(0, 1, 2))
+stim.y_error(p=0.001, targets=(0, 1, 2))
+stim.z_error(p=0.001, targets=(0, 1, 2))
+
+# Qubit loss
+stim.qubit_loss(
+    probs=(0.001, 0.001, 0.001),
+    targets=(0, 1, 2)
+)
+
+# Correlated qubit loss
+stim.correlated_qubit_loss(
+    probs=(0.001, 0.001),
+    targets=(0, 1)
+)
+```
+
+## Error Correction Tools
+
+### Detectors
+
+Annotate stabilizer measurements for error detection:
+
+```python
+# Get measurement record
+rec0 = stim.rec(id=-1)  # Most recent measurement
+rec1 = stim.rec(id=-2)  # Second most recent
+
+# Define detector
+stim.detector(
+    coord=(0.0, 0.0, 0.0),  # Physical coordinates
+    targets=(rec0, rec1)
+)
+```
+
+### Observables
+
+Define logical observables:
+
+```python
+rec0 = stim.rec(id=-1)
+rec1 = stim.rec(id=-2)
+
+stim.observable_include(
+    idx=0,  # Observable index
+    targets=(rec0, rec1)
+)
+```
+
+### Qubit Coordinates
+
+Annotate qubit positions:
+
+```python
+stim.qubit_coords(
+    coord=(0.0, 1.5, 0.0),
+    target=0
+)
+```
+
+## Auxiliary Operations
+
+### Tick
+
+Mark time steps in the circuit:
+
+```python
+@stim.main
+def circuit():
+    stim.h(targets=(0,), dagger=False)
+    stim.tick()  # End of time step 1
+    stim.cx(controls=(0,), targets=(1,), dagger=False)
+    stim.tick()  # End of time step 2
+```
+
+## Emitting STIM Circuits
+
+Generate STIM circuit text:
+
+```python
+import io
+from bloqade import stim
+from bloqade.stim.emit import EmitStimMain
+
+@stim.main
+def my_circuit():
+    stim.h(targets=(0,), dagger=False)
+    stim.cx(controls=(0,), targets=(1,), dagger=False)
+    stim.mz(p=0.0, targets=(0, 1))
+
+buf = io.StringIO()
+stim_emit = EmitStimMain(dialects=stim.main, io=buf)
+stim_emit.run(my_circuit)
+print(buf.getvalue())
+```
+
+Output:
+```
+H 0
+CX 0 1
+M 0 1
+```
+
+## Compilation Passes
+
+The STIM dialect includes optimization passes:
+
+### Flatten
+
+Flatten nested control flow:
+
+```python
+from bloqade.stim.passes import flatten
+
+flattened = flatten(method)
+```
+
+### Simplify Ifs
+
+Simplify conditional operations:
+
+```python
+from bloqade.stim.passes import simplify_ifs
+
+simplified = simplify_ifs(method)
+```
+
+### SQuIn to STIM
+
+Convert SQuIn circuits to STIM:
+
+```python
+from bloqade import squin
+from bloqade.stim.passes import squin_to_stim
+
+@squin.kernel
+def squin_circuit():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+    squin.measure(q)
+
+stim_circuit = squin_to_stim(squin_circuit)
+```
+
+## STIM Circuit Object
+
+The `stim.Circuit` class provides additional utilities:
+
+```python
+from bloqade.stim import Circuit
+
+# Create circuit from method
+circuit = Circuit.from_method(my_circuit)
+
+# Get circuit properties
+num_qubits = circuit.num_qubits
+num_measurements = circuit.num_measurements
+```
+
+## See Also
+
+- [STIM Documentation](https://github.com/quantumlib/Stim)
+- [SQuIn Dialect](/dialects/squin)
+- [Converting from QASM2](/dialects/qasm2)

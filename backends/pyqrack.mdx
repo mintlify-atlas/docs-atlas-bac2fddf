@@ -1,0 +1,323 @@
+---
+title: 'PyQrack Backend'
+description: 'High-performance quantum simulation with CPU and GPU support'
+---
+
+The PyQrack backend provides high-performance quantum circuit simulation using the [PyQrack](https://github.com/vm6502q/pyqrack) library, with support for both CPU and GPU acceleration.
+
+## Overview
+
+PyQrack offers two memory management strategies:
+
+<CardGroup cols={2}>
+  <Card title="StackMemorySimulator" icon="layer-group">
+    Pre-allocates a fixed number of qubits. Use when qubit count is known ahead of time.
+  </Card>
+  <Card title="DynamicMemorySimulator" icon="arrow-up-right-dots">
+    Dynamically allocates qubits as needed. Use when qubit count is unknown or varies.
+  </Card>
+</CardGroup>
+
+## StackMemorySimulator
+
+Best for circuits where the number of qubits is known in advance.
+
+### Basic Usage
+
+```python
+from bloqade import qasm2
+from bloqade.pyqrack import StackMemorySimulator
+
+# Define a kernel
+@qasm2.main
+def bell_state():
+    q = qasm2.qreg(2)
+    c = qasm2.creg(2)
+    
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    
+    qasm2.measure(q, c)
+    return q
+
+# Create simulator with pre-allocated qubits
+sim = StackMemorySimulator(min_qubits=2)
+
+# Execute the kernel
+qubits = sim.run(bell_state)
+```
+
+### Accessing State Information
+
+```python
+# Get the state vector
+ket = sim.state_vector(bell_state)
+print(f"State vector: {ket}")
+
+# Compute Pauli expectation values
+from pyqrack.pauli import Pauli
+
+qubits = sim.run(bell_state)
+expectation = sim.pauli_expectation(
+    [Pauli.PauliZ, Pauli.PauliI], 
+    qubits
+)
+print(f"<ZI> expectation: {expectation}")
+
+# Extract reduced density matrix
+rdm = sim.reduced_density_matrix(qubits)
+print(f"Density matrix shape: {rdm.shape}")
+```
+
+### Configuration Options
+
+```python
+from bloqade.pyqrack import StackMemorySimulator, PyQrackOptions
+
+# Configure simulation options
+options = PyQrackOptions(
+    qubitCount=10,  # Will be overwritten by min_qubits
+    isOpenCL=True,  # Enable GPU acceleration
+    isCpuGpuHybrid=True,  # Use CPU+GPU hybrid mode
+    isStabilizerHybrid=True,  # Use stabilizer optimization
+    isPaged=True,  # Enable memory paging
+    isTensorNetwork=False,  # Disable tensor network simulation
+)
+
+sim = StackMemorySimulator(min_qubits=10, options=options)
+```
+
+## DynamicMemorySimulator
+
+Allows qubits to be allocated dynamically during execution.
+
+### Basic Usage
+
+```python
+from bloqade.pyqrack import DynamicMemorySimulator
+
+@qasm2.main
+def dynamic_circuit():
+    q = qasm2.qreg(2)
+    c = qasm2.creg(2)
+    
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    qasm2.measure(q, c)
+    
+    return q
+
+# No need to specify qubit count
+sim = DynamicMemorySimulator()
+qubits = sim.run(dynamic_circuit)
+```
+
+<Warning>
+  **DynamicMemorySimulator** does not support tensor network simulation (`isTensorNetwork=False`).
+</Warning>
+
+### Configuration
+
+```python
+options = PyQrackOptions(
+    isOpenCL=True,
+    isCpuGpuHybrid=True,
+    isPaged=True,
+)
+
+sim = DynamicMemorySimulator(options=options)
+```
+
+## GPU Acceleration
+
+Enable GPU acceleration for significant performance improvements.
+
+<Steps>
+  <Step title="Enable OpenCL">
+    Set `isOpenCL=True` in PyQrackOptions to use GPU acceleration.
+  </Step>
+  <Step title="Choose Hybrid Mode">
+    Set `isCpuGpuHybrid=True` to automatically balance workload between CPU and GPU.
+  </Step>
+  <Step title="Monitor Performance">
+    GPU acceleration is most effective for circuits with 20+ qubits.
+  </Step>
+</Steps>
+
+```python
+# GPU-accelerated simulation
+sim = StackMemorySimulator(
+    min_qubits=25,
+    options=PyQrackOptions(
+        isOpenCL=True,
+        isCpuGpuHybrid=True,
+    )
+)
+```
+
+## Advanced Features
+
+### Quantum State Extraction
+
+```python
+from bloqade.pyqrack import StackMemorySimulator
+
+sim = StackMemorySimulator(min_qubits=3)
+
+@qasm2.main
+def entangled_state():
+    q = qasm2.qreg(3)
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    qasm2.cx(q[1], q[2])
+    return q
+
+qubits = sim.run(entangled_state)
+
+# Get quantum state with eigenvalue decomposition
+quantum_state = sim.quantum_state(qubits, tol=1e-12)
+print(f"Eigenvalues: {quantum_state.eigenvalues}")
+print(f"Eigenvectors shape: {quantum_state.eigenvectors.shape}")
+```
+
+### Pauli Expectation Values
+
+```python
+from pyqrack.pauli import Pauli
+
+qubits = sim.run(entangled_state)
+
+# Compute multi-qubit Pauli expectations
+expectation_zzz = sim.pauli_expectation(
+    [Pauli.PauliZ, Pauli.PauliZ, Pauli.PauliZ],
+    qubits
+)
+print(f"<ZZZ>: {expectation_zzz}")
+```
+
+### Batch Execution
+
+```python
+# Run multiple shots
+task = sim.task(bell_state)
+results = task.batch_run(shots=1000)
+
+# Results are returned as a probability distribution
+for outcome, probability in results.items():
+    print(f"Outcome {outcome}: {probability:.3f}")
+```
+
+## Performance Optimization
+
+<AccordionGroup>
+  <Accordion title="Stabilizer Hybrid Mode">
+    Enable `isStabilizerHybrid=True` for circuits with significant Clifford content:
+    
+    ```python
+    options = PyQrackOptions(isStabilizerHybrid=True)
+    sim = StackMemorySimulator(min_qubits=50, options=options)
+    ```
+    
+    This uses stabilizer formalism when possible, reducing memory and computation.
+  </Accordion>
+  
+  <Accordion title="Schmidt Decomposition">
+    Enable Schmidt decomposition for entanglement-limited circuits:
+    
+    ```python
+    options = PyQrackOptions(
+        isSchmidtDecompose=True,
+        isSchmidtDecomposeMulti=True,
+    )
+    sim = StackMemorySimulator(min_qubits=30, options=options)
+    ```
+    
+    Reduces memory for low-entanglement states.
+  </Accordion>
+  
+  <Accordion title="Memory Paging">
+    Use `isPaged=True` for large simulations:
+    
+    ```python
+    options = PyQrackOptions(isPaged=True)
+    sim = StackMemorySimulator(min_qubits=40, options=options)
+    ```
+    
+    Enables virtual memory swapping for states exceeding RAM.
+  </Accordion>
+</AccordionGroup>
+
+## Simulation Options Reference
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `qubitCount` | `int` | `-1` | Number of qubits (overwritten by simulator) |
+| `isOpenCL` | `bool` | `True` | Enable GPU acceleration via OpenCL |
+| `isCpuGpuHybrid` | `bool` | `True` | Balance workload between CPU and GPU |
+| `isStabilizerHybrid` | `bool` | `False` | Use stabilizer formalism when possible |
+| `isBinaryDecisionTree` | `bool` | `False` | Use BDD representation |
+| `isTensorNetwork` | `bool` | `False` | Use tensor network simulation |
+| `isSchmidtDecompose` | `bool` | `True` | Apply Schmidt decomposition |
+| `isSchmidtDecomposeMulti` | `bool` | `True` | Multi-level Schmidt decomposition |
+| `isPaged` | `bool` | `True` | Enable memory paging |
+
+<Warning>
+  Cannot combine `isTensorNetwork` with `isStabilizerHybrid` or `isBinaryDecisionTree`.
+</Warning>
+
+## Common Patterns
+
+### Running Multiple Circuits
+
+```python
+sim = StackMemorySimulator(min_qubits=10)
+
+# Reuse simulator for multiple circuits
+result1 = sim.run(circuit1)
+result2 = sim.run(circuit2)
+result3 = sim.run(circuit3)
+```
+
+### Debugging with State Vectors
+
+```python
+# Check intermediate state
+ket = sim.state_vector(my_circuit)
+print(f"Amplitudes: {ket}")
+
+# Verify normalization
+import numpy as np
+prob = np.abs(ket) ** 2
+print(f"Total probability: {np.sum(prob):.6f}")  # Should be ~1.0
+```
+
+## API Reference
+
+### StackMemorySimulator
+
+See `bloqade.pyqrack.device:292` for implementation details.
+
+**Methods:**
+- `run(kernel, args=(), kwargs=None)` - Execute a kernel and return results
+- `task(kernel, args=(), kwargs=None)` - Create a task for advanced execution
+- `state_vector(kernel, args=(), kwargs=None)` - Get state vector
+- `pauli_expectation(pauli, qubits)` - Compute Pauli expectation values
+- `quantum_state(qubits, tol=1e-12)` - Extract quantum state
+- `reduced_density_matrix(qubits, tol=1e-12)` - Compute reduced density matrix
+
+### DynamicMemorySimulator
+
+See `bloqade.pyqrack.device:378` for implementation details.
+
+**Methods:** Same as StackMemorySimulator
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Cirq Backend" icon="circuit-board" href="/backends/cirq">
+    Convert between Bloqade and Cirq circuits
+  </Card>
+  <Card title="QBraid Backend" icon="cloud" href="/backends/qbraid">
+    Submit jobs to cloud simulators
+  </Card>
+</CardGroup>

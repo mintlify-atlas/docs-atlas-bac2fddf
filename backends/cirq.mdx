@@ -1,0 +1,410 @@
+---
+title: 'Cirq Integration'
+description: 'Bidirectional conversion between Bloqade and Cirq circuits'
+---
+
+The Cirq integration enables seamless conversion between Bloqade Circuit kernels and Google Cirq circuits, allowing you to leverage both ecosystems.
+
+## Overview
+
+Bloqade provides two primary functions for Cirq interoperability:
+
+<CardGroup cols={2}>
+  <Card title="emit_circuit" icon="arrow-right">
+    Convert Bloqade kernels to Cirq circuits
+  </Card>
+  <Card title="load_circuit" icon="arrow-left">
+    Import Cirq circuits as Bloqade kernels
+  </Card>
+</CardGroup>
+
+## Emit to Cirq
+
+Convert Bloqade Circuit kernels to Cirq circuits for execution or visualization.
+
+### Basic Example
+
+```python
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def bell_pair():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+
+# Convert to Cirq circuit
+circuit = emit_circuit(bell_pair)
+print(circuit)
+```
+
+Output:
+```
+0: ───H───@───
+          │
+1: ───────X───
+```
+
+### Custom Qubit Layout
+
+Specify custom qubits for the resulting circuit:
+
+```python
+import cirq
+from bloqade.cirq_utils import emit_circuit
+
+# Use GridQubits for 2D layout
+qubits = [cirq.GridQubit(i, i+1) for i in range(5)]
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(5)
+    squin.h(q[0])
+    for i in range(4):
+        squin.cx(q[i], q[i+1])
+
+circuit = emit_circuit(my_circuit, circuit_qubits=qubits)
+print(circuit)
+```
+
+### Handling Return Values
+
+<Warning>
+  Cirq circuits cannot return values. Use `ignore_returns=True` to emit circuits from kernels with return values.
+</Warning>
+
+```python
+@squin.kernel
+def kernel_with_return():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return q  # This returns a value
+
+# Ignore return value when emitting
+circuit = emit_circuit(kernel_with_return, ignore_returns=True)
+```
+
+### Passing Arguments
+
+Emit circuits with specific parameter values:
+
+```python
+from typing import Literal
+from kirin.dialects import ilist
+
+@squin.kernel
+def parameterized_entangle(
+    q: ilist.IList[squin.qubit.Qubit, Literal[2]]
+):
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+
+@squin.kernel
+def main():
+    q1 = squin.qalloc(2)
+    q2 = squin.qalloc(3)
+    parameterized_entangle(q1)
+    squin.cx(q1[1], q2[2])
+
+# Emit with arguments
+circuit = emit_circuit(main, args=())
+```
+
+## Load from Cirq
+
+Import Cirq circuits as Bloqade kernels for use in your workflow.
+
+### Basic Import
+
+```python
+import cirq
+from bloqade.cirq_utils import load_circuit
+
+# Create a Cirq circuit
+qubit = cirq.GridQubit(0, 0)
+circuit = cirq.Circuit(
+    cirq.X(qubit)**0.5,  # Square root of NOT
+    cirq.measure(qubit, key='m')
+)
+
+# Load as Bloqade kernel
+main = load_circuit(circuit)
+
+# Print the resulting IR
+main.print()
+
+# Execute with PyQrack
+from bloqade.pyqrack import StackMemorySimulator
+sim = StackMemorySimulator(min_qubits=1)
+result = sim.run(main)
+```
+
+### Composable Kernels
+
+Load circuits as composable kernel functions:
+
+```python
+import cirq
+from bloqade import squin
+from bloqade.cirq_utils import load_circuit
+
+q = cirq.LineQubit.range(2)
+cirq_circuit = cirq.Circuit(
+    cirq.H(q[0]),
+    cirq.CX(*q)
+)
+
+# Load with return value
+get_entangled_qubits = load_circuit(
+    cirq_circuit,
+    return_register=True,
+    kernel_name="get_entangled_qubits"
+)
+
+# Load as function accepting qubits
+entangle_qubits = load_circuit(
+    cirq_circuit,
+    register_as_argument=True,
+    kernel_name="entangle_qubits"
+)
+
+# Compose in a new kernel
+@squin.kernel
+def main():
+    qreg = get_entangled_qubits()
+    qreg2 = squin.qalloc(1)
+    entangle_qubits([qreg[1], qreg2[0]])
+    return squin.qubit.measure(qreg2)
+```
+
+### Configuration Options
+
+```python
+kernel = load_circuit(
+    circuit,
+    kernel_name="my_kernel",          # Name of the generated kernel
+    register_as_argument=False,       # Accept qubit register as arg
+    return_register=False,            # Return qubit register
+    register_argument_name="q",       # Name of register argument
+    compactify=True,                  # Optimize IR representation
+)
+```
+
+## Supported Gates
+
+Bloqade's Cirq integration supports a wide range of gates:
+
+### Single-Qubit Gates
+
+| Cirq Gate | Bloqade Equivalent | Notes |
+|-----------|-------------------|-------|
+| `cirq.H` | `squin.h` | Hadamard gate |
+| `cirq.X` | `squin.x` | Pauli X gate |
+| `cirq.Y` | `squin.y` | Pauli Y gate |
+| `cirq.Z` | `squin.z` | Pauli Z gate |
+| `cirq.S` | `squin.s` | S gate (phase) |
+| `cirq.T` | `squin.t` | T gate |
+| `cirq.rx(θ)` | `squin.rx` | Rotation around X |
+| `cirq.ry(θ)` | `squin.ry` | Rotation around Y |
+| `cirq.rz(θ)` | `squin.rz` | Rotation around Z |
+| `cirq.PhasedXZGate` | `squin.phasedxz` | Phased XZ gate |
+
+### Two-Qubit Gates
+
+| Cirq Gate | Bloqade Equivalent | Notes |
+|-----------|-------------------|-------|
+| `cirq.CNOT` / `cirq.CX` | `squin.cx` | Controlled-X |
+| `cirq.CZ` | `squin.cz` | Controlled-Z |
+| `cirq.CY` | `squin.cy` | Controlled-Y |
+| `cirq.ZZ` | Decomposed | ZZ rotation |
+
+### Multi-Qubit Gates
+
+Gates like `SWAP`, `ISWAP`, `CSWAP`, `CCX` are automatically decomposed into supported gates.
+
+### Noise Channels
+
+| Cirq Channel | Bloqade Equivalent |
+|--------------|-------------------|
+| `cirq.BitFlipChannel` | `squin.noise.pauli_channel` |
+| `cirq.DepolarizingChannel` | `squin.noise.depolarize` |
+| `cirq.AsymmetricDepolarizingChannel` | `squin.noise.pauli_channel` (1-2 qubits) |
+| `cirq.ResetChannel` | `squin.qubit.reset` |
+
+## Advanced Features
+
+### Noise Model Integration
+
+```python
+import cirq
+from bloqade.cirq_utils import load_circuit
+
+qubit = cirq.LineQubit(0)
+circuit = cirq.Circuit(
+    cirq.H(qubit),
+    cirq.BitFlipChannel(0.1).on(qubit),  # 10% bit flip error
+    cirq.measure(qubit)
+)
+
+kernel = load_circuit(circuit)
+
+# Simulate with noise
+from bloqade.pyqrack import StackMemorySimulator
+sim = StackMemorySimulator(min_qubits=1)
+task = sim.task(kernel)
+results = task.batch_run(shots=1000)
+print(results)
+```
+
+### Classically Controlled Operations
+
+```python
+import cirq
+
+qubits = cirq.LineQubit.range(2)
+circuit = cirq.Circuit(
+    cirq.H(qubits[0]),
+    cirq.measure(qubits[0], key='m'),
+    cirq.X(qubits[1]).with_classical_controls('m'),  # Conditional X gate
+)
+
+kernel = load_circuit(circuit)
+```
+
+### Circuit Moments and Parallelization
+
+Bloqade preserves Cirq's moment structure for parallel operations:
+
+```python
+import cirq
+
+qubits = cirq.LineQubit.range(4)
+circuit = cirq.Circuit(
+    cirq.Moment(cirq.H.on_each(*qubits)),  # All Hadamards in parallel
+    cirq.Moment(
+        cirq.CZ(qubits[0], qubits[1]),
+        cirq.CZ(qubits[2], qubits[3]),  # Two CZs in parallel
+    ),
+)
+
+kernel = load_circuit(circuit)
+```
+
+## Workflow Integration
+
+### Cirq → Bloqade → PyQrack
+
+```python
+import cirq
+from bloqade.cirq_utils import load_circuit
+from bloqade.pyqrack import StackMemorySimulator
+
+# Define in Cirq
+qubits = cirq.LineQubit.range(3)
+cirq_circuit = cirq.Circuit(
+    cirq.H(qubits[0]),
+    cirq.CX(qubits[0], qubits[1]),
+    cirq.CX(qubits[1], qubits[2]),
+)
+
+# Convert to Bloqade
+kernel = load_circuit(cirq_circuit)
+
+# Simulate with PyQrack
+sim = StackMemorySimulator(min_qubits=3)
+ket = sim.state_vector(kernel)
+print(f"State vector: {ket}")
+```
+
+### Bloqade → Cirq → Cirq Simulator
+
+```python
+import cirq
+from bloqade import squin
+from bloqade.cirq_utils import emit_circuit
+
+@squin.kernel
+def bloqade_circuit():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+
+# Convert to Cirq
+cirq_circuit = emit_circuit(bloqade_circuit)
+
+# Simulate with Cirq
+simulator = cirq.Simulator()
+result = simulator.simulate(cirq_circuit)
+print(result)
+```
+
+## Performance Considerations
+
+<Tip>
+  For large circuits, use **PyQrack** backend directly instead of converting to Cirq, as it offers better performance with GPU acceleration.
+</Tip>
+
+<Note>
+  Emitting to Cirq is useful for visualization, debugging, and integration with Cirq-based tools.
+</Note>
+
+## API Reference
+
+### emit_circuit
+
+See `bloqade.cirq_utils.emit.base:16` for implementation.
+
+**Signature:**
+```python
+def emit_circuit(
+    mt: ir.Method,
+    qubits: Sequence[cirq.Qid] | None = None,
+    circuit_qubits: Sequence[cirq.Qid] | None = None,
+    args: tuple = (),
+    ignore_returns: bool = False,
+) -> cirq.Circuit
+```
+
+**Parameters:**
+- `mt` - Kernel method to convert
+- `circuit_qubits` - Custom qubits for the circuit
+- `args` - Arguments to pass to the kernel
+- `ignore_returns` - Ignore return values
+
+### load_circuit
+
+See `bloqade.cirq_utils.lowering:13` for implementation.
+
+**Signature:**
+```python
+def load_circuit(
+    circuit: cirq.Circuit,
+    kernel_name: str = "main",
+    dialects: ir.DialectGroup = kernel,
+    register_as_argument: bool = False,
+    return_register: bool = False,
+    register_argument_name: str = "q",
+    compactify: bool = True,
+)
+```
+
+**Parameters:**
+- `circuit` - Cirq circuit to load
+- `kernel_name` - Name of generated kernel
+- `register_as_argument` - Accept qubit register as argument
+- `return_register` - Return qubit register
+- `register_argument_name` - Name of register parameter
+- `compactify` - Optimize IR representation
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="PyQrack Backend" icon="microchip" href="/backends/pyqrack">
+    High-performance local simulation
+  </Card>
+  <Card title="QBraid Backend" icon="cloud" href="/backends/qbraid">
+    Cloud-based execution
+  </Card>
+</CardGroup>

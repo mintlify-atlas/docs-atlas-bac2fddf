@@ -1,0 +1,245 @@
+---
+title: Circuits
+description: Understanding circuit compilation and execution in Bloqade Circuit
+---
+
+## Overview
+
+Bloqade Circuit provides a flexible framework for defining, compiling, and executing quantum circuits. Rather than providing a single monolithic circuit object, Bloqade uses **kernels** (quantum programs) that can be compiled to various circuit representations or executed directly on simulators and devices.
+
+## Circuit Compilation
+
+Bloqade kernels can be compiled to different circuit formats using specialized dialect emitters:
+
+### Stim Circuits
+
+The `bloqade.stim.Circuit` class compiles kernels to Stim circuits for efficient Clifford circuit simulation:
+
+```python
+from bloqade import squin
+from bloqade.stim import Circuit
+
+@squin.kernel
+def bell_state():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return squin.broadcast.measure(q)
+
+# Compile to Stim circuit
+stim_circuit = Circuit(bell_state)
+```
+
+The `Circuit` class inherits from `stim.Circuit`, providing access to all Stim functionality. See the [Stim Python API reference](https://github.com/quantumlib/Stim/blob/main/doc/python_api_reference_vDev.md#stim.Circuit) for the full API.
+
+<Info>
+The compilation process applies the `SquinToStimPass` transformation to convert the kernel's intermediate representation to Stim-compatible operations before emitting the circuit.
+</Info>
+
+### Cirq Integration
+
+Bloqade supports emitting to Cirq circuits through the `cirq_utils` module, which provides:
+
+- **Qubit emission**: Maps Bloqade qubits to Cirq qubits (line qubits or custom qubit objects)
+- **Gate emission**: Converts quantum operations to Cirq gates
+- **Noise emission**: Handles noise channels and transformations
+
+The emission process is dialect-driven and uses the `emit.cirq` dialect key.
+
+## Circuit Structure
+
+### Kernels as Programs
+
+In Bloqade, quantum programs are defined as **kernels** using decorators:
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def quantum_program():
+    # Allocate qubits
+    q = squin.qalloc(3)
+    
+    # Apply operations
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.cx(q[1], q[2])
+    
+    # Measure
+    return squin.broadcast.measure(q)
+```
+
+Kernels are compiled into an intermediate representation (`ir.Method`) that can be:
+- Inspected and analyzed
+- Transformed through compiler passes
+- Executed on devices
+- Emitted to various circuit formats
+
+### Circuit Dialect System
+
+Bloqade uses a **dialect system** to enable different execution and compilation backends:
+
+<CodeGroup>
+```python PyQrack (Simulation)
+from bloqade.pyqrack import StackMemorySimulator
+
+sim = StackMemorySimulator(min_qubits=3)
+result = sim.run(quantum_program)
+```
+
+```python Stim (Clifford)
+from bloqade.stim import Circuit
+
+circuit = Circuit(quantum_program)
+# Use Stim's API
+samples = circuit.compile_sampler().sample(shots=1000)
+```
+
+```python Cirq (Export)
+from bloqade.cirq_utils import EmitCirq
+
+# Emit to Cirq circuit
+emitter = EmitCirq(dialects=...)
+cirq_circuit = emitter.circuit
+```
+</CodeGroup>
+
+## Circuit Operations
+
+### Qubit Management
+
+Qubits are allocated and managed through the qubit dialect:
+
+```python
+# Allocate qubits
+q = squin.qalloc(n)  # Allocate n qubits
+q_single = squin.new()  # Allocate single qubit
+
+# Access qubits
+q[0]  # First qubit
+q[1:3]  # Slice of qubits
+```
+
+### Gates and Operations
+
+Bloqade supports standard quantum gates:
+
+```python
+# Single-qubit gates
+squin.x(q[0])
+squin.y(q[0])
+squin.z(q[0])
+squin.h(q[0])
+squin.s(q[0])
+squin.t(q[0])
+
+# Square root gates
+squin.sqrt_x(q[0])
+squin.sqrt_y(q[0])
+squin.sqrt_z(q[0])
+
+# Two-qubit gates
+squin.cx(q[0], q[1])  # CNOT
+squin.cz(q[0], q[1])  # CZ
+
+# Measurement
+result = squin.measure(q[0])
+results = squin.broadcast.measure(q)  # Measure all
+```
+
+### Measurement and Reset
+
+```python
+# Measure qubits
+m = squin.qubit.measure(q[0])
+measurements = squin.broadcast.measure(q)
+
+# Check measurement results
+if squin.is_one(m):
+    # Do something
+    pass
+
+if squin.is_zero(m):
+    # Do something else
+    pass
+
+# Reset qubits
+squin.reset(q)
+```
+
+## Circuit Analysis
+
+Bloqade provides analysis passes to extract information from circuits:
+
+### Address Analysis
+
+Determines the physical qubit indices and total qubit count:
+
+```python
+from bloqade.analysis.address.analysis import AddressAnalysis
+
+analysis = AddressAnalysis(dialects=kernel.dialects)
+frame, _ = analysis.run(kernel)
+qubit_count = analysis.qubit_count
+```
+
+### Measurement ID Tracking
+
+Tracks measurement operations and their identifiers:
+
+```python
+# Get measurement IDs
+m = squin.broadcast.measure(q)
+mid = squin.qubit.get_measurement_id(m[0])
+```
+
+### Validation
+
+Bloqade includes validation passes such as `simple_nocloning` to ensure quantum program correctness.
+
+<Warning>
+Circuit validation is performed automatically during compilation. Ensure your kernel doesn't violate quantum mechanics principles like the no-cloning theorem.
+</Warning>
+
+## Circuit Optimization
+
+The compiler applies various optimization passes:
+
+- **Folding**: Constant folding and dead code elimination (controlled by `fold` parameter)
+- **Gate decomposition**: Converting high-level operations to native gates
+- **Parallelization**: Identifying parallel gate operations (Cirq backend)
+- **Noise insertion**: Adding realistic noise models
+
+```python
+# Disable folding for debugging
+@squin.kernel(fold=False)
+def debug_circuit():
+    # Your circuit here
+    pass
+```
+
+## Best Practices
+
+<AccordionGroup>
+<Accordion title="Use appropriate simulators">
+Choose `StackMemorySimulator` when you know the qubit count ahead of time for better performance. Use `DynamicMemorySimulator` for dynamic allocation scenarios.
+</Accordion>
+
+<Accordion title="Compile once, execute many">
+Kernels are compiled once and can be executed multiple times with different parameters. Reuse kernel objects for better performance.
+</Accordion>
+
+<Accordion title="Leverage type inference">
+Bloqade's type system can infer types automatically. Use `.print()` on kernels to inspect the compiled IR and types.
+</Accordion>
+
+<Accordion title="Choose the right backend">
+Use Stim for Clifford circuits, PyQrack for general simulation, and Cirq for interoperability with the Cirq ecosystem.
+</Accordion>
+</AccordionGroup>
+
+## See Also
+
+- [Qubits](/concepts/qubits) - Learn about qubit types and operations
+- [Devices](/concepts/devices) - Understand device abstractions
+- [Tasks](/concepts/tasks) - Explore task execution and futures

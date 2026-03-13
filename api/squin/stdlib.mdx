@@ -1,0 +1,357 @@
+---
+title: Standard Library
+description: Standard library functions and utilities for Bloqade Circuit
+---
+
+The Bloqade Circuit standard library provides high-level functions for quantum circuit construction, including the `kernel` decorator and `broadcast` module for applying operations to multiple qubits.
+
+## Kernel Decorator
+
+### kernel
+
+```python
+@kernel
+def function_name(...):
+    ...
+```
+
+The `@kernel` decorator marks a function as a quantum kernel. This decorator:
+
+- Enables quantum operations within the function
+- Performs type inference and verification
+- Optimizes the circuit through folding and desugaring passes
+- Converts Python functions into executable quantum circuits
+
+**Example:**
+```python
+from bloqade import squin
+
+@squin.kernel
+def bell_state():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return q
+```
+
+**Compilation Passes:**
+
+The kernel decorator applies several compilation passes:
+
+1. **Verification**: Ensures the circuit structure is valid
+2. **Folding**: Optimizes constant expressions (optional)
+3. **Type Inference**: Infers types before and after desugaring
+4. **IList Desugaring**: Converts high-level list operations to low-level IR
+5. **Type Verification**: Ensures type safety of the final circuit
+
+**Usage with Parameters:**
+
+```python
+from bloqade.types import Qubit
+
+@squin.kernel
+def parameterized_gate(angle: float, q: Qubit):
+    squin.rx(angle, q)
+    squin.ry(angle / 2, q)
+```
+
+**Debugging:**
+
+You can inspect the compiled circuit:
+
+```python
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(3)
+    squin.broadcast.h(q)
+    return q
+
+my_circuit.print()  # Print the compiled IR
+```
+
+## Broadcast Module
+
+The `broadcast` module provides functions for applying gate and noise operations to multiple qubits simultaneously. This is more efficient than applying operations individually in a loop.
+
+### Broadcast Gates
+
+All gate operations are available in the broadcast module:
+
+```python
+squin.broadcast.x(qubits)     # Pauli-X on multiple qubits
+squin.broadcast.y(qubits)     # Pauli-Y on multiple qubits
+squin.broadcast.z(qubits)     # Pauli-Z on multiple qubits
+squin.broadcast.h(qubits)     # Hadamard on multiple qubits
+squin.broadcast.s(qubits)     # S gate on multiple qubits
+squin.broadcast.t(qubits)     # T gate on multiple qubits
+```
+
+**Example:**
+```python
+@squin.kernel
+def create_ghz(n: int):
+    q = squin.qalloc(n)
+    squin.h(q[0])
+    
+    # Apply CX gates to create GHZ state
+    for i in range(n - 1):
+        squin.cx(q[i], q[i + 1])
+    
+    return q
+
+@squin.kernel
+def uniform_superposition():
+    q = squin.qalloc(4)
+    squin.broadcast.h(q)  # Apply H to all qubits at once
+    return q
+```
+
+### Broadcast Rotation Gates
+
+```python
+def rx(angle: float, qubits: IList[Qubit, Any]) -> None
+def ry(angle: float, qubits: IList[Qubit, Any]) -> None
+def rz(angle: float, qubits: IList[Qubit, Any]) -> None
+```
+
+Apply rotation gates to multiple qubits with the same angle.
+
+**Parameters:**
+- `angle` (float): Rotation angle in radians
+- `qubits` (IList[Qubit, Any]): Target qubits
+
+**Example:**
+```python
+import math
+
+@squin.kernel
+def rotate_all():
+    q = squin.qalloc(5)
+    squin.broadcast.rx(math.pi / 4, q)  # π/4 rotation on all qubits
+    return q
+```
+
+### Broadcast Two-Qubit Gates
+
+```python
+def cx(controls: IList[Qubit, N], targets: IList[Qubit, N]) -> None
+def cy(controls: IList[Qubit, N], targets: IList[Qubit, N]) -> None
+def cz(controls: IList[Qubit, N], targets: IList[Qubit, N]) -> None
+```
+
+Apply controlled gates to pairs of qubits. The controls and targets lists must have the same length, and gates are applied pairwise: (controls[0], targets[0]), (controls[1], targets[1]), etc.
+
+**Parameters:**
+- `controls` (IList[Qubit, N]): Control qubits
+- `targets` (IList[Qubit, N]): Target qubits (same length as controls)
+
+**Example:**
+```python
+@squin.kernel
+def parallel_cnot():
+    controls = squin.qalloc(3)
+    targets = squin.qalloc(3)
+    
+    squin.broadcast.h(controls)
+    squin.broadcast.cx(controls, targets)  # 3 CNOT gates in parallel
+    
+    return targets
+```
+
+### Broadcast Parameterized Gates
+
+#### u3
+
+```python
+def u3(theta: float, phi: float, lam: float, qubits: IList[Qubit, Any]) -> None
+```
+
+Apply the U3 gate to multiple qubits.
+
+**Parameters:**
+- `theta` (float): Rotation around Y axis in radians
+- `phi` (float): Global phase shift component in radians
+- `lam` (float): Z rotations in decomposition in radians
+- `qubits` (IList[Qubit, Any]): Target qubits
+
+**Example:**
+```python
+import math
+
+@squin.kernel
+def broadcast_hadamard_via_u3():
+    q = squin.qalloc(3)
+    # U3(π/2, 0, 0) is equivalent to Hadamard
+    squin.broadcast.u3(math.pi / 2.0, 0, 0, q)
+    return q
+```
+
+#### phased_xz
+
+```python
+def phased_xz(
+    x_rad: float, 
+    z_rad: float, 
+    axis_phase_rad: float, 
+    qubits: IList[Qubit, Any]
+) -> None
+```
+
+Apply a PhasedXZ gate to multiple qubits. Equivalent to Rz(-axis_phase) Rx(x) Rz(axis_phase + z).
+
+**Parameters:**
+- `x_rad` (float): X rotation angle in radians
+- `z_rad` (float): Z rotation angle in radians
+- `axis_phase_rad` (float): Axis phase (XY plane) in radians
+- `qubits` (IList[Qubit, Any]): Target qubits
+
+### Broadcast Noise Operations
+
+All noise operations are available in the broadcast module:
+
+```python
+def depolarize(p: float, qubits: IList[Qubit, Any]) -> None
+def depolarize2(p: float, controls: IList[Qubit, N], targets: IList[Qubit, N]) -> None
+def bit_flip(p: float, qubits: IList[Qubit, Any]) -> None
+def qubit_loss(p: float, qubits: IList[Qubit, Any]) -> None
+def single_qubit_pauli_channel(px: float, py: float, pz: float, qubits: IList[Qubit, Any]) -> None
+def two_qubit_pauli_channel(
+    probabilities: IList[float, Literal[15]], 
+    controls: IList[Qubit, N], 
+    targets: IList[Qubit, N]
+) -> None
+```
+
+**Example:**
+```python
+@squin.kernel
+def noisy_computation():
+    q = squin.qalloc(10)
+    squin.broadcast.h(q)
+    
+    # Apply 1% depolarizing noise to all qubits
+    squin.broadcast.depolarize(0.01, q)
+    
+    return q
+```
+
+#### correlated_qubit_loss
+
+```python
+def correlated_qubit_loss(
+    p: float, 
+    qubits: IList[IList[Qubit, N], Any]
+) -> None
+```
+
+Apply correlated qubit loss channels to multiple groups of qubits.
+
+For each group of qubits, all qubits within the group are lost together with probability `p`. Loss events are independent between different groups.
+
+**Parameters:**
+- `p` (float): Loss probability for each group (0 ≤ p ≤ 1)
+- `qubits` (IList[IList[Qubit, N], Any]): List of qubit groups. Each sublist represents a group of qubits to which a correlated loss channel is applied.
+
+**Example:**
+```python
+from kirin.dialects import ilist
+
+@squin.kernel
+def correlated_loss_groups():
+    q = squin.qalloc(6)
+    q1 = q[:3]  # First group: qubits 0, 1, 2
+    q2 = q[3:]  # Second group: qubits 3, 4, 5
+    
+    # Each group has 50% chance: either all qubits lost or none lost
+    # Group 1 and Group 2 outcomes are independent
+    squin.broadcast.correlated_qubit_loss(0.5, ilist.IList([q1, q2]))
+    
+    return q
+```
+
+### Broadcast Qubit Operations
+
+```python
+def measure(qubits: IList[Qubit, Any]) -> IList[int, Any]
+def reset(qubits: IList[Qubit, Any]) -> None
+```
+
+Measure or reset multiple qubits.
+
+**Example:**
+```python
+@squin.kernel
+def measure_all():
+    q = squin.qalloc(5)
+    squin.broadcast.h(q)
+    measurements = squin.broadcast.measure(q)
+    return measurements
+```
+
+## Using IList for Type Safety
+
+Bloqade Circuit uses the `IList` type from `kirin.dialects.ilist` for type-safe collections:
+
+```python
+from kirin.dialects import ilist
+from bloqade.types import Qubit
+from typing import Any
+
+@squin.kernel
+def typed_function():
+    q = squin.qalloc(5)
+    # q is of type IList[Qubit, Literal[5]]
+    
+    subset = q[0:3]  # IList[Qubit, Literal[3]]
+    
+    # Explicit IList construction
+    qubit_list = ilist.IList([q[0], q[2], q[4]])
+    
+    return q
+```
+
+## Complete Example
+
+Here's a complete example demonstrating the kernel decorator and broadcast operations:
+
+```python
+import math
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def variational_circuit(params: list[float]):
+    """A variational quantum circuit."""
+    q = squin.qalloc(4)
+    
+    # Initial layer: uniform superposition
+    squin.broadcast.h(q)
+    
+    # Parameterized rotations
+    squin.broadcast.ry(params[0], q)
+    
+    # Entangling layer
+    for i in range(3):
+        squin.cx(q[i], q[i + 1])
+    
+    # Another parameterized layer
+    squin.broadcast.rx(params[1], q)
+    
+    # Add noise
+    squin.broadcast.depolarize(0.01, q)
+    
+    # Measure
+    return squin.broadcast.measure(q)
+
+# Run the circuit
+sim = StackMemorySimulator(min_qubits=4)
+params = [math.pi / 4, math.pi / 2]
+result = sim.run(lambda: variational_circuit(params))
+print(f"Measurement results: {result}")
+```
+
+## See Also
+
+- [Gates](/api/squin/gates) - Quantum gate operations
+- [Noise](/api/squin/noise) - Noise channel operations
+- [Qubit Operations](/api/qubit) - Basic qubit operations

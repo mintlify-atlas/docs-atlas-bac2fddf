@@ -1,0 +1,359 @@
+---
+title: Devices
+description: Understanding device abstractions for quantum execution in Bloqade Circuit
+---
+
+## Overview
+
+Devices in Bloqade Circuit represent the execution targets for quantum programs. The framework provides a unified interface for simulators, remote hardware, and other execution backends through an abstract device hierarchy.
+
+## Device Hierarchy
+
+Bloqade defines three main device abstractions:
+
+```python
+AbstractDevice          # Base interface for all devices
+├── AbstractRemoteDevice      # For remote execution (hardware, cloud)
+└── AbstractSimulatorDevice   # For local simulation
+```
+
+## AbstractDevice
+
+The base class for all devices defines the minimal interface:
+
+```python
+from bloqade.device import AbstractDevice
+
+class AbstractDevice(abc.ABC, Generic[TaskType]):
+    """Abstract base class for devices. 
+    Defines the minimum interface for devices."""
+    
+    @abc.abstractmethod
+    def task(
+        self,
+        kernel: ir.Method[Params, RetType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+    ) -> TaskType:
+        """Creates a task for the device."""
+```
+
+All devices must implement the `task()` method, which:
+- Takes a compiled kernel (IR method)
+- Accepts positional and keyword arguments for the kernel
+- Returns a device-specific task object
+
+<Note>
+Devices are generic over their task type. Each device returns tasks appropriate for its execution model.
+</Note>
+
+## AbstractRemoteDevice
+
+Remote devices support asynchronous execution with timeout control:
+
+```python
+from bloqade.device import AbstractRemoteDevice
+
+class AbstractRemoteDevice(AbstractDevice[RemoteTaskType]):
+    """Abstract base class for remote devices."""
+    
+    def run(
+        self,
+        kernel: ir.Method[Params, RetType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+        *,
+        shots: int = 1,
+        timeout: float | None = None,
+    ) -> list[RetType]:
+        """Runs the kernel and returns the result."""
+    
+    def run_async(
+        self,
+        kernel: ir.Method[Params, RetType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+        *,
+        shots: int = 1,
+    ) -> BatchFuture[RetType]:
+        """Runs the kernel asynchronously and returns a Future object."""
+```
+
+### Remote Device Features
+
+#### Synchronous Execution
+
+```python
+# Assuming we have a remote device
+remote_device = SomeRemoteDevice(...)
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return squin.broadcast.measure(q)
+
+# Run synchronously with shots
+results = remote_device.run(
+    my_circuit,
+    shots=1000,
+    timeout=60.0  # 60 second timeout
+)
+```
+
+Parameters:
+- `kernel`: The compiled quantum program
+- `args`: Positional arguments for parameterized kernels
+- `kwargs`: Keyword arguments for parameterized kernels
+- `shots`: Number of times to execute the circuit
+- `timeout`: Maximum time to wait (in seconds), `None` for indefinite
+
+#### Asynchronous Execution
+
+```python
+# Run asynchronously
+future = remote_device.run_async(
+    my_circuit,
+    shots=1000
+)
+
+# Do other work...
+
+# Wait for results
+results = future.result(timeout=30.0)
+```
+
+The `run_async()` method returns a `BatchFuture` object that allows:
+- Non-blocking execution
+- Partial result retrieval
+- Cancellation (if supported)
+- Progress monitoring
+
+<Info>
+`run()` is implemented as `run_async().result(timeout)`, so the two methods share the same underlying execution path.
+</Info>
+
+## AbstractSimulatorDevice
+
+Simulator devices execute locally and typically return results immediately:
+
+```python
+from bloqade.device import AbstractSimulatorDevice
+
+class AbstractSimulatorDevice(AbstractDevice[SimulatorTaskType]):
+    """Abstract base class for simulator devices."""
+    
+    def run(
+        self,
+        kernel: ir.Method[Params, RetType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+    ) -> RetType:
+        """Runs the kernel and returns the result."""
+        return self.task(kernel, args, kwargs).run()
+```
+
+### Simulator Device Features
+
+- **Synchronous execution**: No async operations needed for local simulation
+- **Direct results**: Returns the actual result type, not a list
+- **State access**: Can expose internal quantum state
+- **No shots parameter**: Simulator returns exact result (though measurement sampling can still be applied internally)
+
+## PyQrack Simulators
+
+Bloqade provides two PyQrack-based simulator devices:
+
+### StackMemorySimulator
+
+Preallocates a fixed number of qubits:
+
+```python
+from bloqade.pyqrack import StackMemorySimulator
+
+# Create simulator with 10 qubits
+sim = StackMemorySimulator(
+    min_qubits=10,
+    options={
+        "isBinaryDecisionTree": False,
+        "isStabilizerHybrid": True
+    }
+)
+
+@squin.kernel
+def circuit():
+    q = squin.qalloc(5)
+    squin.h(q[0])
+    return q
+
+# Execute
+qubits = sim.run(circuit)
+
+# Access state
+ket = sim.state_vector(circuit)
+```
+
+**When to use:**
+- Qubit count is known ahead of time
+- Need maximum performance
+- Working with fixed-size quantum registers
+
+<Note>
+If `min_qubits=0`, the simulator will perform address analysis to determine the required qubit count. Set `min_qubits` to a positive value for better performance or when using dynamic allocation.
+</Note>
+
+### DynamicMemorySimulator
+
+Allocates qubits dynamically as needed:
+
+```python
+from bloqade.pyqrack import DynamicMemorySimulator
+
+# Create simulator with dynamic allocation
+sim = DynamicMemorySimulator(
+    options={"isStabilizerHybrid": True}
+)
+
+@squin.kernel
+def variable_size_circuit(n: int):
+    q = squin.qalloc(n)
+    for i in range(n):
+        squin.h(q[i])
+    return squin.broadcast.measure(q)
+
+# Execute with different sizes
+result_5 = sim.run(variable_size_circuit, args=(5,))
+result_10 = sim.run(variable_size_circuit, args=(10,))
+```
+
+**When to use:**
+- Qubit count unknown at device creation
+- Parameterized circuits with variable qubit counts
+- Prototyping and experimentation
+
+### PyQrack Simulator Options
+
+Both simulators accept PyQrack configuration options:
+
+```python
+options = {
+    "isBinaryDecisionTree": False,  # Use state vector simulation
+    "isStabilizerHybrid": True,     # Use stabilizer optimization
+    "qubitCount": 10,                # Initial qubit count
+    # Additional PyQrack options...
+}
+
+sim = StackMemorySimulator(options=options)
+```
+
+## Expectation Value Devices
+
+Devices can implement the `ExpectationDeviceMixin` to support observable measurements:
+
+```python
+from bloqade.device import ExpectationDeviceMixin
+
+class ExpectationDeviceMixin(AbstractDevice[ExpectTaskType]):
+    def expect(
+        self,
+        kernel: ir.Method[Params, RetType],
+        observable: ir.Method[[RetType], ObsType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+        *,
+        shots: int = 1,
+    ) -> ObsType:
+        """Returns the expectation value of the given observable 
+        after running the task."""
+```
+
+Example usage:
+
+```python
+# Define circuit that prepares state
+@squin.kernel
+def prepare_state():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    return q
+
+# Define observable
+@squin.kernel
+def zz_observable(qubits):
+    # Measure Z⊗Z
+    return measure_pauli_zz(qubits)
+
+# Compute expectation value
+expectation = device.expect(
+    prepare_state,
+    zz_observable,
+    shots=1000
+)
+```
+
+## Advanced: Custom Devices
+
+You can implement custom devices by inheriting from the abstract classes:
+
+```python
+from bloqade.device import AbstractSimulatorDevice
+from bloqade.task import AbstractSimulatorTask
+
+class MyCustomDevice(AbstractSimulatorDevice[MyCustomTask]):
+    def task(
+        self,
+        kernel: ir.Method[Params, RetType],
+        args: tuple[Any, ...] = (),
+        kwargs: dict[str, Any] | None = None,
+    ) -> MyCustomTask:
+        # Create custom task
+        return MyCustomTask(
+            kernel=kernel,
+            args=args,
+            kwargs=kwargs,
+            # Custom parameters...
+        )
+```
+
+<Warning>
+When implementing custom devices, ensure your task type is compatible with the device's execution model (remote vs simulator).
+</Warning>
+
+## Device Comparison
+
+| Feature | AbstractSimulatorDevice | AbstractRemoteDevice |
+|---------|------------------------|---------------------|
+| Execution | Synchronous, local | Async with futures |
+| Return type | Direct result | List of results |
+| Shots support | Backend-dependent | Built-in |
+| Timeout | Not applicable | Supported |
+| State access | Often available | Not available |
+| Use case | Development, debugging | Production, hardware |
+
+## Best Practices
+
+<AccordionGroup>
+<Accordion title="Choose the right simulator">
+Use `StackMemorySimulator` for production workloads with known qubit counts. Use `DynamicMemorySimulator` for development and parameterized circuits.
+</Accordion>
+
+<Accordion title="Set appropriate timeouts">
+Always set reasonable timeouts for remote device execution to avoid indefinite waiting.
+</Accordion>
+
+<Accordion title="Use async for batch jobs">
+When submitting multiple circuits to remote devices, use `run_async()` to submit all jobs before waiting for results.
+</Accordion>
+
+<Accordion title="Configure PyQrack appropriately">
+Enable stabilizer hybrid mode for circuits with many Clifford gates. Use state vector mode for circuits with many non-Clifford gates.
+</Accordion>
+</AccordionGroup>
+
+## See Also
+
+- [Tasks](/concepts/tasks) - Learn about task execution and futures
+- [Circuits](/concepts/circuits) - Understand circuit compilation
+- [Qubits](/concepts/qubits) - Learn about qubit management

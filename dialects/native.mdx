@@ -1,0 +1,280 @@
+---
+title: Native Dialect
+description: Hardware-optimized quantum circuit dialect
+---
+
+The Native dialect provides a low-level, hardware-optimized representation for quantum circuits. It's designed for efficient execution on quantum hardware and serves as an intermediate representation for circuit compilation.
+
+## Overview
+
+The Native dialect features:
+
+- **Hardware-Optimized Gates**: Direct mapping to physical quantum operations
+- **Universal Gate Set**: Arbitrary single-qubit rotations and two-qubit entangling gates
+- **Broadcasting**: Efficient parallel gate application across multiple qubits
+- **Compilation Pipeline**: Integration with Bloqade's optimization passes
+
+## Kernel Decorator
+
+Use the `@native.kernel` decorator to define native circuits:
+
+```python
+from bloqade import native
+from bloqade.types import Qubit
+
+@native.kernel
+def my_circuit(q0: Qubit, q1: Qubit):
+    native.h(q0)
+    native.cx(q0, q1)
+    native.rx(1.57, q0)
+```
+
+## Single-Qubit Gates
+
+The native dialect provides a complete set of single-qubit operations.
+
+### Pauli Gates
+
+```python
+from bloqade import native
+from bloqade.types import Qubit
+
+@native.kernel
+def pauli_gates(q: Qubit):
+    native.x(q)  # Pauli-X
+    native.y(q)  # Pauli-Y
+    native.z(q)  # Pauli-Z
+```
+
+### Clifford Gates
+
+```python
+@native.kernel
+def clifford_gates(q: Qubit):
+    native.h(q)       # Hadamard
+    native.s(q)       # S gate
+    native.s_dag(q)   # S† gate
+    native.t(q)       # T gate (not Clifford, but common)
+```
+
+### Square Root Gates
+
+```python
+@native.kernel
+def sqrt_gates(q: Qubit):
+    native.sqrt_x(q)      # √X
+    native.sqrt_x_adj(q)  # √X†
+    native.sqrt_y(q)      # √Y
+    native.sqrt_y_adj(q)  # √Y†
+```
+
+### Rotation Gates
+
+Parameterized rotations about the Bloch sphere axes:
+
+```python
+import math
+
+@native.kernel
+def rotations(q: Qubit):
+    # Rotations about X, Y, Z axes
+    native.rx(math.pi / 4, q)  # RX(π/4)
+    native.ry(math.pi / 3, q)  # RY(π/3)
+    native.rz(math.pi / 2, q)  # RZ(π/2)
+```
+
+### Universal Single-Qubit Gates
+
+```python
+@native.kernel
+def universal_gates(q: Qubit):
+    # U3 gate: arbitrary single-qubit unitary
+    # U3(θ, φ, λ) = RZ(φ) RY(θ) RZ(λ)
+    native.u3(
+        theta=1.57,  # Rotation angle
+        phi=0.0,     # Phase angle
+        lam=3.14,    # Phase angle
+        qubit=q
+    )
+    
+    # Phased XZ gate
+    native.phased_xz(
+        x_exponent=0.5,
+        z_exponent=0.25,
+        axis_phase_exponent=0.0,
+        qubit=q
+    )
+    
+    # Shift gate (phase shift)
+    native.shift(angle=1.57, qubit=q)
+```
+
+## Two-Qubit Gates
+
+```python
+@native.kernel
+def two_qubit_gates(q0: Qubit, q1: Qubit):
+    native.cx(q0, q1)  # CNOT
+    native.cy(q0, q1)  # Controlled-Y
+    native.cz(q0, q1)  # Controlled-Z
+```
+
+## Broadcasting Operations
+
+The Native dialect supports efficient broadcasting for parallel gate application:
+
+```python
+from bloqade import native
+from bloqade.types import Qubit
+from kirin.dialects import ilist
+
+@native.kernel
+def broadcast_example(qubits: ilist.IList[Qubit, 4]):
+    # Apply X gate to all qubits in parallel
+    native.broadcast.x(qubits)
+    
+    # Apply RX rotation to all qubits
+    native.broadcast.rx(1.57, qubits)
+    
+    # Apply Hadamard to multiple qubits
+    native.broadcast.h(qubits)
+```
+
+### Broadcast Gate Set
+
+All single-qubit gates support broadcasting:
+
+```python
+from kirin.dialects import ilist
+
+@native.kernel
+def all_broadcast(qubits: ilist.IList[Qubit, 3]):
+    native.broadcast.x(qubits)
+    native.broadcast.y(qubits)
+    native.broadcast.z(qubits)
+    native.broadcast.h(qubits)
+    native.broadcast.s(qubits)
+    native.broadcast.t(qubits)
+    native.broadcast.rx(1.57, qubits)
+    native.broadcast.ry(1.57, qubits)
+    native.broadcast.rz(1.57, qubits)
+    native.broadcast.sqrt_x(qubits)
+    native.broadcast.sqrt_y(qubits)
+```
+
+## Dialect Structure
+
+The Native dialect is organized into several components:
+
+### Standard Library
+
+- **`native.stdlib.simple`**: Single-qubit operations on individual qubits
+- **`native.stdlib.broadcast`**: Parallel operations on qubit lists
+
+### Dialect Groups
+
+The native kernel uses a minimal dialect group:
+
+```python
+from kirin.prelude import structural_no_opt
+from bloqade.native.dialects import gate
+from bloqade import qubit
+
+# Native dialect group includes:
+# - structural_no_opt: Basic control flow
+# - gate: Native gate operations
+# - qubit: Qubit management
+```
+
+## Compilation Pipeline
+
+The `@native.kernel` decorator provides access to optimization passes:
+
+```python
+from bloqade import native
+
+@native.kernel
+def my_circuit(q):
+    native.h(q)
+    native.x(q)
+    native.h(q)
+
+# Run optimization passes
+my_circuit.run_pass(
+    my_circuit,
+    verify=True,      # Verify IR before optimization
+    typeinfer=False,  # Run type inference
+    fold=True,        # Apply constant folding
+    aggressive=False, # Use aggressive optimization
+    no_raise=True     # Don't raise on analysis errors
+)
+```
+
+### Pass Options
+
+- **`verify`**: Verify IR structure before running passes (default: `True`)
+- **`typeinfer`**: Run type inference and apply inferred types (default: `False`)
+- **`fold`**: Enable constant folding and simplification (default: `True`)
+- **`aggressive`**: Use aggressive folding optimizations (default: `False`)
+- **`no_raise`**: Suppress exceptions during analysis (default: `True`)
+
+## Example: Complete Circuit
+
+```python
+from bloqade import native
+from bloqade.types import Qubit
+import math
+
+@native.kernel
+def variational_circuit(q0: Qubit, q1: Qubit, theta: float):
+    # Initialization
+    native.h(q0)
+    native.h(q1)
+    
+    # Variational layer
+    native.rx(theta, q0)
+    native.ry(theta * 2, q1)
+    native.cx(q0, q1)
+    
+    # Rotation layer
+    native.rz(math.pi / 4, q0)
+    native.rz(math.pi / 4, q1)
+    
+    # Entangling layer
+    native.cz(q0, q1)
+```
+
+## Conversion to Native
+
+Convert circuits from other dialects to Native:
+
+```python
+from bloqade import squin, native
+from bloqade.native.upstream import squin2native
+
+@squin.kernel
+def squin_circuit():
+    q = squin.qalloc(2)
+    squin.h([q[0]])
+    squin.cx([q[0]], [q[1]])
+
+# Convert to native
+native_circuit = squin2native(squin_circuit)
+```
+
+## Low-Level Access
+
+For advanced use cases, access the native gate dialect directly:
+
+```python
+from bloqade.native.dialects import gate
+
+# Direct dialect access provides more control
+# over IR generation and optimization
+```
+
+## See Also
+
+- [SQuIn Dialect](/dialects/squin) - High-level quantum programming
+- [QASM2 Dialect](/dialects/qasm2) - OpenQASM compatibility
+- [Qubit Management](/concepts/qubits) - Working with qubit types

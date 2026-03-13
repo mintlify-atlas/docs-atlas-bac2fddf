@@ -1,0 +1,387 @@
+---
+title: 'Quantum Gates'
+description: 'Complete reference for all quantum gates available in Bloqade Circuit including Pauli, Hadamard, rotations, and controlled gates'
+---
+
+Bloqade Circuit provides a comprehensive set of quantum gates for building circuits.
+
+## Pauli Gates
+
+The fundamental single-qubit Pauli gates:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def pauli_gates():
+    q = squin.qalloc(3)
+    
+    # Pauli-X (NOT gate): |0⟩ ↔ |1⟩
+    squin.x(q[0])
+    
+    # Pauli-Y: |0⟩ → i|1⟩, |1⟩ → -i|0⟩
+    squin.y(q[1])
+    
+    # Pauli-Z: |1⟩ → -|1⟩, |0⟩ → |0⟩
+    squin.z(q[2])
+
+sim = StackMemorySimulator(min_qubits=3)
+ket = sim.state_vector(pauli_gates)
+```
+
+## Hadamard Gate
+
+The Hadamard gate creates superposition:
+
+```python
+@squin.kernel
+def hadamard_example():
+    q = squin.qalloc(1)
+    
+    # H gate: |0⟩ → (|0⟩ + |1⟩)/√2
+    #         |1⟩ → (|0⟩ - |1⟩)/√2
+    squin.h(q[0])
+
+sim = StackMemorySimulator(min_qubits=1)
+ket = sim.state_vector(hadamard_example)
+print(f"Superposition state: {ket}")  # [0.707, 0.707]
+```
+
+## Phase Gates
+
+### S Gate and S†
+
+The S gate (phase gate) adds a π/2 phase:
+
+```python
+@squin.kernel
+def phase_gates():
+    q = squin.qalloc(2)
+    
+    # S gate: |1⟩ → i|1⟩
+    squin.s(q[0])
+    
+    # S† (S adjoint/dagger): |1⟩ → -i|1⟩
+    squin.s_adj(q[1])
+```
+
+### T Gate and T†
+
+The T gate (π/8 gate) is crucial for universal quantum computation:
+
+```python
+@squin.kernel
+def t_gates():
+    q = squin.qalloc(2)
+    
+    # T gate: |1⟩ → e^(iπ/4)|1⟩
+    squin.t(q[0])
+    
+    # T† (T adjoint): |1⟩ → e^(-iπ/4)|1⟩
+    squin.t_adj(q[1])
+```
+
+## Square Root Gates
+
+### √X and √X†
+
+```python
+@squin.kernel
+def sqrt_x_gates():
+    q = squin.qalloc(2)
+    
+    # √X: Applying twice gives X gate
+    squin.sqrt_x(q[0])
+    
+    # √X†: Adjoint of √X
+    squin.sqrt_x_adj(q[1])
+```
+
+### √Y and √Y†
+
+```python
+@squin.kernel
+def sqrt_y_gates():
+    q = squin.qalloc(2)
+    
+    # √Y: Applying twice gives Y gate
+    squin.sqrt_y(q[0])
+    
+    # √Y†: Adjoint of √Y
+    squin.sqrt_y_adj(q[1])
+```
+
+## Rotation Gates
+
+Rotation gates allow continuous control over qubit state:
+
+<Steps>
+
+<Step title="Rotation around X-axis (Rx)">
+```python
+import math
+from bloqade import squin
+
+@squin.kernel
+def rx_rotation():
+    q = squin.qalloc(1)
+    
+    # Rotate by π/2 around X-axis
+    squin.rx(math.pi / 2, q[0])
+```
+</Step>
+
+<Step title="Rotation around Y-axis (Ry)">
+```python
+@squin.kernel
+def ry_rotation():
+    q = squin.qalloc(1)
+    
+    # Rotate by π/2 around Y-axis
+    squin.ry(math.pi / 2, q[0])
+```
+</Step>
+
+<Step title="Rotation around Z-axis (Rz)">
+```python
+@squin.kernel
+def rz_rotation():
+    q = squin.qalloc(1)
+    
+    # Rotate by π/2 around Z-axis (phase rotation)
+    squin.rz(math.pi / 2, q[0])
+```
+</Step>
+
+</Steps>
+
+### Example: Full Rotation Set
+
+```python
+import math
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def rotation_gates():
+    q = squin.qalloc(3)
+    
+    squin.rx(0.5, q[0])  # Rotate 0.5 radians around X
+    squin.ry(0.5, q[1])  # Rotate 0.5 radians around Y
+    squin.rz(0.5, q[2])  # Rotate 0.5 radians around Z
+
+sim = StackMemorySimulator(min_qubits=3)
+ket = sim.state_vector(rotation_gates)
+```
+
+## Universal Single-Qubit Gates
+
+### U3 Gate
+
+The U3 gate is a universal single-qubit gate parameterized by three angles:
+
+```python
+import math
+from bloqade import squin
+
+@squin.kernel
+def u3_gate():
+    q = squin.qalloc(1)
+    
+    theta = math.pi / 4
+    phi = math.pi / 3
+    lam = -math.pi / 4
+    
+    # U3(θ, φ, λ) is a universal single-qubit rotation
+    squin.u3(theta, phi, lam, q[0])
+```
+
+<Note>
+The U3 gate can be decomposed as: U3(θ, φ, λ) = Rz(φ) · Ry(θ) · Rz(λ)
+
+The adjoint is: U3†(θ, φ, λ) = U3(-θ, -λ, -φ)
+</Note>
+
+### Shift Gate
+
+The shift gate applies a phase rotation:
+
+```python
+import math
+
+@squin.kernel
+def shift_gate():
+    q = squin.qalloc(1)
+    
+    # Apply a phase shift of π/7
+    squin.shift(math.pi / 7, q[0])
+```
+
+## Controlled Gates
+
+### Basic Controlled Gates
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def basic_controlled_gates():
+    q = squin.qalloc(3)
+    
+    # CNOT (Controlled-X)
+    squin.cx(q[0], q[1])
+    
+    # Controlled-Y
+    squin.cy(q[1], q[2])
+    
+    # Controlled-Z
+    squin.cz(q[2], q[0])
+```
+
+### Controlled Hadamard and Square Root Gates
+
+```python
+import math
+
+@squin.kernel
+def advanced_controlled_gates():
+    q = squin.qalloc(2)
+    
+    # Controlled Hadamard
+    squin.ch(q[0], q[1])
+    
+    # Controlled √X
+    squin.csx(q[1], q[0])
+```
+
+### Controlled Rotation Gates
+
+```python
+import math
+from bloqade import squin
+
+@squin.kernel
+def controlled_rotations():
+    q = squin.qalloc(2)
+    
+    # Controlled Rx rotation
+    squin.crx(q[0], q[1], 0.5)
+```
+
+### Multi-Controlled Gates
+
+Toffoli gate (CCX) - doubly-controlled X:
+
+```python
+@squin.kernel
+def toffoli_gate():
+    q = squin.qalloc(3)
+    
+    # Toffoli gate: X on q[2] if both q[0] and q[1] are |1⟩
+    squin.ccx(q[0], q[1], q[2])
+```
+
+## SWAP Gates
+
+```python
+@squin.kernel
+def swap_gates():
+    q = squin.qalloc(3)
+    
+    # SWAP: Exchange states of two qubits
+    squin.swap(q[0], q[2])
+    
+    # Controlled SWAP (Fredkin gate)
+    squin.cswap(q[0], q[1], q[2])
+```
+
+## Broadcast Operations
+
+Apply the same gate to multiple qubits simultaneously:
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def broadcast_gates():
+    q = squin.qalloc(4)
+    
+    # Apply Hadamard to all qubits at once
+    squin.broadcast.h(q)
+
+sim = StackMemorySimulator(min_qubits=4)
+ket = sim.state_vector(broadcast_gates)
+
+# All 16 basis states have equal probability (1/16)
+for i, amplitude in enumerate(ket):
+    print(f"|{i:04b}⟩: {abs(amplitude)**2:.4f}")
+```
+
+## Identity and Barrier
+
+```python
+@squin.kernel
+def utility_operations():
+    q = squin.qalloc(2)
+    
+    # Identity gate (no operation)
+    squin.id(q[0])
+    
+    # Barrier (for circuit organization, no effect on state)
+    squin.barrier((q[0], q[1]))
+```
+
+## Complete Gate Reference
+
+<AccordionGroup>
+  <Accordion title="Single-Qubit Clifford Gates">
+    - `squin.x(qubit)` - Pauli-X gate
+    - `squin.y(qubit)` - Pauli-Y gate
+    - `squin.z(qubit)` - Pauli-Z gate
+    - `squin.h(qubit)` - Hadamard gate
+    - `squin.s(qubit)` - S gate (√Z)
+    - `squin.s_adj(qubit)` - S† gate
+    - `squin.sqrt_x(qubit)` - √X gate
+    - `squin.sqrt_y(qubit)` - √Y gate
+    - `squin.sqrt_x_adj(qubit)` - √X† gate
+    - `squin.sqrt_y_adj(qubit)` - √Y† gate
+  </Accordion>
+  
+  <Accordion title="Single-Qubit Non-Clifford Gates">
+    - `squin.t(qubit)` - T gate (√S)
+    - `squin.t_adj(qubit)` - T† gate
+    - `squin.rx(angle, qubit)` - Rotation around X
+    - `squin.ry(angle, qubit)` - Rotation around Y
+    - `squin.rz(angle, qubit)` - Rotation around Z
+    - `squin.u3(theta, phi, lam, qubit)` - Universal gate
+    - `squin.shift(angle, qubit)` - Phase shift
+  </Accordion>
+  
+  <Accordion title="Two-Qubit Gates">
+    - `squin.cx(control, target)` - CNOT
+    - `squin.cy(control, target)` - Controlled-Y
+    - `squin.cz(control, target)` - Controlled-Z
+    - `squin.ch(control, target)` - Controlled-H
+    - `squin.csx(control, target)` - Controlled-√X
+    - `squin.crx(control, target, angle)` - Controlled-Rx
+    - `squin.swap(qubit1, qubit2)` - SWAP gate
+  </Accordion>
+  
+  <Accordion title="Multi-Qubit Gates">
+    - `squin.ccx(ctrl1, ctrl2, target)` - Toffoli (CCX)
+    - `squin.cswap(control, qubit1, qubit2)` - Fredkin gate
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Basic Circuits" icon="circuit-board" href="/examples/basic-circuits">
+    Build your first quantum circuits
+  </Card>
+  <Card title="Noise Modeling" icon="signal" href="/examples/noise-modeling">
+    Add noise to your circuits
+  </Card>
+</CardGroup>

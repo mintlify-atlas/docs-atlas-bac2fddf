@@ -1,0 +1,470 @@
+---
+title: 'QBraid Platform'
+description: 'Submit quantum circuits to QuEra simulators via QBraid'
+---
+
+The QBraid backend enables submission of Bloqade Circuit kernels to QuEra simulators hosted on the [QBraid](https://www.qbraid.com/) cloud platform.
+
+## Overview
+
+QBraid provides cloud access to quantum simulators without requiring local computational resources. Bloqade Circuit automatically converts your kernels to QASM2 format for execution.
+
+<CardGroup cols={2}>
+  <Card title="Cloud Execution" icon="cloud">
+    Run circuits on remote QuEra simulators
+  </Card>
+  <Card title="Job Tracking" icon="list-check">
+    Monitor status and retrieve results
+  </Card>
+</CardGroup>
+
+## Setup
+
+### Installation
+
+First, install the QBraid SDK:
+
+```bash
+pip install qbraid
+```
+
+### Authentication
+
+Authenticate with your QBraid account:
+
+```python
+from qbraid import QbraidProvider
+
+# Authenticate (requires API key)
+provider = QbraidProvider()
+
+# List available devices
+devices = provider.get_devices()
+for device in devices:
+    print(f"{device.id}: {device.name}")
+```
+
+<Tip>
+  Get your QBraid API key from [app.qbraid.com/account](https://app.qbraid.com/account).
+</Tip>
+
+## Basic Usage
+
+### Submit a Circuit
+
+```python
+from bloqade import qasm2
+from bloqade.qbraid import qBraid
+from qbraid import QbraidProvider
+
+# Define your kernel
+@qasm2.main
+def bell_state():
+    q = qasm2.qreg(2)
+    c = qasm2.creg(2)
+    
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    qasm2.measure(q, c)
+
+# Initialize QBraid target
+provider = QbraidProvider()
+target = qBraid(provider=provider)
+
+# Submit the job
+job = target.emit(bell_state, shots=1000)
+
+print(f"Job ID: {job.id}")
+print(f"Status: {job.status()}")
+```
+
+### Monitor Job Status
+
+```python
+import time
+
+# Wait for job to complete
+while not job.is_terminal_state():
+    print(f"Status: {job.status()}")
+    time.sleep(5)
+
+print(f"Final status: {job.status()}")
+```
+
+### Retrieve Results
+
+```python
+# Get results once job completes
+if job.status() == 'COMPLETED':
+    result = job.result()
+    
+    # Access measurement counts
+    counts = result.measurement_counts()
+    print(f"Measurement counts: {counts}")
+    
+    # Most common outcome
+    most_common = counts.most_common(1)[0]
+    print(f"Most frequent outcome: {most_common[0]} ({most_common[1]} times)")
+```
+
+## Configuration
+
+### QASM2 Options
+
+Control how circuits are converted to QASM2:
+
+```python
+target = qBraid(
+    provider=provider,
+    allow_parallel=False,  # Convert parallel gates to sequential
+    allow_global=False,    # Convert global gates to local
+    qelib1=True,          # Include qelib1.inc header
+)
+```
+
+<AccordionGroup>
+  <Accordion title="allow_parallel">
+    **Default:** `False`
+    
+    When `False`, parallel gates are rewritten into sequential uop (unit operation) gates.
+    
+    ```python
+    # With allow_parallel=True: Uses parallel gate syntax
+    # With allow_parallel=False: Breaks down into individual operations
+    target = qBraid(provider=provider, allow_parallel=False)
+    ```
+  </Accordion>
+  
+  <Accordion title="allow_global">
+    **Default:** `False`
+    
+    When `False`, global gates (acting on all qubits) are rewritten into parallel gates.
+    
+    ```python
+    # With allow_global=True: Uses global gate syntax
+    # With allow_global=False: Converts to parallel/uop gates
+    target = qBraid(provider=provider, allow_global=False)
+    ```
+  </Accordion>
+  
+  <Accordion title="qelib1">
+    **Default:** `True`
+    
+    When `True`, includes the `include "qelib1.inc"` line in the QASM2 output.
+    
+    ```python
+    # Standard library gates available
+    target = qBraid(provider=provider, qelib1=True)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Job Metadata
+
+Attach metadata to track jobs:
+
+```python
+job = target.emit(
+    my_kernel,
+    shots=500,
+    tags={
+        'experiment': 'bell_state_fidelity',
+        'version': '1.0',
+        'researcher': 'alice'
+    }
+)
+
+# Retrieve tags later
+print(job.tags)
+```
+
+## Advanced Usage
+
+### Batch Submission
+
+Submit multiple circuits:
+
+```python
+@qasm2.main
+def circuit1():
+    q = qasm2.qreg(2)
+    c = qasm2.creg(2)
+    qasm2.h(q[0])
+    qasm2.measure(q, c)
+
+@qasm2.main
+def circuit2():
+    q = qasm2.qreg(3)
+    c = qasm2.creg(3)
+    qasm2.h(q[0])
+    qasm2.cx(q[0], q[1])
+    qasm2.cx(q[1], q[2])
+    qasm2.measure(q, c)
+
+target = qBraid(provider=provider)
+
+jobs = []
+jobs.append(target.emit(circuit1, shots=1000))
+jobs.append(target.emit(circuit2, shots=1000))
+
+# Wait for all jobs
+for job in jobs:
+    while not job.is_terminal_state():
+        time.sleep(2)
+    print(f"Job {job.id}: {job.status()}")
+```
+
+### Error Handling
+
+```python
+try:
+    job = target.emit(my_kernel, shots=1000)
+    
+    # Wait for completion with timeout
+    timeout = 300  # 5 minutes
+    start_time = time.time()
+    
+    while not job.is_terminal_state():
+        if time.time() - start_time > timeout:
+            raise TimeoutError(f"Job {job.id} timed out")
+        time.sleep(5)
+    
+    if job.status() == 'COMPLETED':
+        result = job.result()
+        print(f"Success: {result.measurement_counts()}")
+    else:
+        print(f"Job failed with status: {job.status()}")
+        
+except Exception as e:
+    print(f"Error: {e}")
+```
+
+### Result Analysis
+
+```python
+result = job.result()
+counts = result.measurement_counts()
+
+# Calculate probabilities
+total_shots = sum(counts.values())
+probabilities = {outcome: count / total_shots for outcome, count in counts.items()}
+
+for outcome, prob in sorted(probabilities.items(), key=lambda x: -x[1]):
+    print(f"{outcome}: {prob:.4f} ({counts[outcome]} counts)")
+
+# Compute expectation values
+from collections import Counter
+
+def parity(bitstring):
+    """Return 1 for even parity, -1 for odd"""
+    return 1 if bitstring.count('1') % 2 == 0 else -1
+
+expectation = sum(parity(outcome) * prob for outcome, prob in probabilities.items())
+print(f"Parity expectation: {expectation:.4f}")
+```
+
+## Device Selection
+
+Access specific simulators:
+
+```python
+provider = QbraidProvider()
+
+# Get QuEra QASM simulator
+quera_sim = provider.get_device("quera_qasm_simulator")
+
+print(f"Device: {quera_sim.name}")
+print(f"Status: {quera_sim.status()}")
+print(f"Max qubits: {quera_sim.num_qubits}")
+```
+
+## Noise Models
+
+QBraid supports noise model submission through the schema interface:
+
+```python
+from bloqade.qbraid import Lowering, schema
+
+# Define noise model
+noise_model = schema.NoiseModel(
+    num_qubits=2,
+    all_qubits=[0, 1],
+    gate_events=[
+        schema.GateEvent(
+            operation=schema.LocalW(
+                participants=(0, 1),
+                theta=0.5,
+                phi=0.0
+            ),
+            error=schema.SingleQubitError(
+                survival_prob=(0.99, 0.99),
+                operator_error=schema.PauliErrorModel(
+                    errors=[
+                        (0, (0.01, 0.01, 0.01)),  # qubit 0: px, py, pz
+                        (1, (0.01, 0.01, 0.01)),  # qubit 1: px, py, pz
+                    ]
+                )
+            )
+        )
+    ]
+)
+
+# Lower to kernel
+lowering = Lowering()
+kernel = lowering.lower("noisy_circuit", noise_model, return_qreg=False)
+
+# Submit to QBraid
+job = target.emit(kernel, shots=1000)
+```
+
+## Comparison with Local Backends
+
+<CardGroup cols={2}>
+  <Card title="Advantages" icon="check">
+    - No local resource limits
+    - Access to specialized hardware
+    - Job queuing and management
+    - Persistent result storage
+  </Card>
+  <Card title="Limitations" icon="xmark">
+    - Network latency
+    - Queue wait times
+    - Limited state vector access
+    - Requires API authentication
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Authentication Failed">
+    Ensure your API key is valid:
+    
+    ```python
+    from qbraid import QbraidProvider
+    
+    try:
+        provider = QbraidProvider()
+        print("Authentication successful")
+    except Exception as e:
+        print(f"Authentication failed: {e}")
+    ```
+    
+    Update your API key at [app.qbraid.com/account](https://app.qbraid.com/account).
+  </Accordion>
+  
+  <Accordion title="Job Stuck in Queue">
+    Check device availability:
+    
+    ```python
+    device = provider.get_device("quera_qasm_simulator")
+    print(f"Status: {device.status()}")
+    print(f"Queue depth: {device.queue_depth()}")
+    ```
+    
+    Wait times vary based on platform load.
+  </Accordion>
+  
+  <Accordion title="QASM Conversion Errors">
+    Some Bloqade features may not be supported in QASM2:
+    
+    ```python
+    # Test QASM generation locally
+    from bloqade.qasm2.emit import QASM2
+    
+    qasm_emitter = QASM2(
+        allow_parallel=False,
+        allow_global=False,
+        qelib1=True
+    )
+    qasm_str = qasm_emitter.emit_str(my_kernel)
+    print(qasm_str)  # Verify QASM output
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## API Reference
+
+### qBraid
+
+See `bloqade.qbraid.target:12` for implementation.
+
+**Constructor:**
+```python
+qBraid(
+    allow_parallel: bool = False,
+    allow_global: bool = False,
+    provider: QbraidProvider,
+    qelib1: bool = True,
+)
+```
+
+**Methods:**
+
+#### emit
+
+```python
+def emit(
+    self,
+    method: ir.Method,
+    shots: Optional[int] = None,
+    tags: Optional[dict[str, str]] = None,
+) -> Union[QbraidJob, list[QbraidJob]]
+```
+
+Submit kernel to QuEra simulator.
+
+**Parameters:**
+- `method` - Kernel to execute
+- `shots` - Number of circuit repetitions
+- `tags` - Job metadata
+
+**Returns:** QbraidJob object for status tracking and result retrieval
+
+## Best Practices
+
+<Steps>
+  <Step title="Test Locally First">
+    Validate circuits with PyQrack before submitting to QBraid:
+    
+    ```python
+    from bloqade.pyqrack import StackMemorySimulator
+    
+    # Test locally
+    sim = StackMemorySimulator(min_qubits=2)
+    result = sim.run(my_kernel)
+    
+    # Then submit to cloud
+    job = qbraid_target.emit(my_kernel, shots=1000)
+    ```
+  </Step>
+  
+  <Step title="Use Appropriate Shot Counts">
+    Balance accuracy and cost:
+    - Prototyping: 100-500 shots
+    - Production: 1000-10000 shots
+  </Step>
+  
+  <Step title="Tag Your Jobs">
+    Use descriptive tags for organization:
+    
+    ```python
+    job = target.emit(
+        kernel,
+        shots=1000,
+        tags={'project': 'vqe', 'iteration': '5'}
+    )
+    ```
+  </Step>
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="PyQrack Backend" icon="microchip" href="/backends/pyqrack">
+    Local CPU/GPU simulation
+  </Card>
+  <Card title="Cirq Integration" icon="circuit-board" href="/backends/cirq">
+    Convert to/from Cirq circuits
+  </Card>
+</CardGroup>

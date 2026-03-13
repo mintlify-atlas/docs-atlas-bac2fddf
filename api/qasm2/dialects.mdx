@@ -1,0 +1,460 @@
+---
+title: Dialects
+description: QASM2 dialect gates and extensions
+---
+
+The `dialects` module provides different gate sets and extensions for QASM2 support in Bloqade.
+
+## Dialect Groups
+
+Bloqade provides three main dialect groups:
+
+### gate
+
+Dialect group for defining custom quantum gates. Includes:
+
+- Universal operations (uop)
+- Expression support (expr)
+- Function definitions (func)
+- Control flow (ssacfg)
+
+```python
+from bloqade import qasm2
+
+@qasm2.gate
+def custom_gate(q, theta):
+    qasm2.rx(q, theta)
+    qasm2.ry(q, theta)
+```
+
+### main
+
+Dialect group for main quantum programs. Includes:
+
+- Universal operations (uop)
+- Expression support (expr)
+- Core operations (core)
+- Conditional statements (scf)
+- Indexing operations (indexing)
+
+```python
+from bloqade import qasm2
+
+kernel = qasm2.loads(
+    qasm_code,
+    dialects=qasm2.main
+)
+```
+
+### extended
+
+Extended dialect group with additional features:
+
+- All operations from main and gate
+- Inline QASM (inline)
+- Global operations (glob)
+- Noise operations (noise)
+- Parallel operations (parallel)
+
+```python
+from bloqade import qasm2
+
+kernel = qasm2.loads(
+    qasm_code,
+    dialects=qasm2.extended
+)
+```
+
+## Universal Operations (uop)
+
+The `uop` dialect provides the standard QASM2 gate set from qelib1.inc.
+
+### Single-Qubit Gates
+
+#### Identity and Pauli Gates
+
+```python
+qasm2.id(q)      # Identity gate
+qasm2.x(q)       # Pauli-X gate
+qasm2.y(q)       # Pauli-Y gate
+qasm2.z(q)       # Pauli-Z gate
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+id q[0];
+x q[0];
+y q[0];
+z q[0];
+```
+
+#### Hadamard Gate
+
+```python
+qasm2.h(q)       # Hadamard gate
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+h q[0];
+```
+
+#### Phase Gates
+
+```python
+qasm2.s(q)       # S gate (phase π/2)
+qasm2.sdg(q)     # S† gate
+qasm2.t(q)       # T gate (phase π/4)
+qasm2.tdg(q)     # T† gate
+qasm2.p(q, lam)  # Phase gate (u1)
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+s q[0];
+sdg q[0];
+t q[0];
+tdg q[0];
+u1(pi/4) q[0];  // phase gate
+```
+
+#### Square Root Gates
+
+```python
+qasm2.sx(q)      # √X gate
+qasm2.sxdg(q)    # √X† gate
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+sx q[0];
+sxdg q[0];
+```
+
+#### Rotation Gates
+
+```python
+qasm2.rx(q, theta)      # Rotation around X-axis
+qasm2.ry(q, theta)      # Rotation around Y-axis
+qasm2.rz(q, theta)      # Rotation around Z-axis
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+rx(pi/2) q[0];
+ry(pi/2) q[0];
+rz(pi/2) q[0];
+```
+
+#### Parametric Universal Gates
+
+```python
+qasm2.u1(q, lam)              # 1-parameter gate
+qasm2.u2(q, phi, lam)         # 2-parameter gate
+qasm2.u(q, theta, phi, lam)   # 3-parameter gate (u3)
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+u1(pi/4) q[0];
+u2(0, pi/2) q[0];
+u3(pi/2, 0, pi) q[0];
+```
+
+### Two-Qubit Gates
+
+#### Controlled Gates
+
+```python
+qasm2.cx(ctrl, target)        # CNOT gate
+qasm2.cy(ctrl, target)        # Controlled-Y
+qasm2.cz(ctrl, target)        # Controlled-Z
+qasm2.ch(ctrl, target)        # Controlled-H
+qasm2.csx(ctrl, target)       # Controlled-√X
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+
+cx q[0], q[1];
+cy q[0], q[1];
+cz q[0], q[1];
+ch q[0], q[1];
+csx q[0], q[1];
+```
+
+#### Controlled Rotation Gates
+
+```python
+qasm2.crx(ctrl, target, theta)  # Controlled-RX
+qasm2.cry(ctrl, target, theta)  # Controlled-RY
+qasm2.crz(ctrl, target, theta)  # Controlled-RZ
+qasm2.cp(ctrl, target, lam)     # Controlled-Phase (cu1)
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+
+crx(pi/2) q[0], q[1];
+cry(pi/2) q[0], q[1];
+crz(pi/2) q[0], q[1];
+cu1(pi/4) q[0], q[1];
+```
+
+#### Controlled Universal Gates
+
+```python
+qasm2.cu1(ctrl, target, lam)                      # Controlled-U1
+qasm2.cu3(ctrl, target, theta, phi, lam)          # Controlled-U3
+qasm2.cu(ctrl, target, theta, phi, lam, gamma)    # Controlled-U (4 params)
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+
+cu1(pi/4) q[0], q[1];
+cu3(pi/2, 0, pi) q[0], q[1];
+cu(pi/2, 0, pi, pi/4) q[0], q[1];
+```
+
+#### Swap Gates
+
+```python
+qasm2.swap(q1, q2)              # SWAP gate
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+
+swap q[0], q[1];
+```
+
+#### Two-Qubit Rotation Gates
+
+```python
+qasm2.rxx(q1, q2, theta)        # XX rotation
+qasm2.rzz(q1, q2, theta)        # ZZ rotation
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+
+rxx(pi/2) q[0], q[1];
+rzz(pi/2) q[0], q[1];
+```
+
+### Three-Qubit Gates
+
+```python
+qasm2.ccx(ctrl1, ctrl2, target)        # Toffoli gate (CCX)
+qasm2.cswap(ctrl, q1, q2)              # Fredkin gate (controlled SWAP)
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[3];
+
+ccx q[0], q[1], q[2];     // Toffoli
+cswap q[0], q[1], q[2];   // Fredkin
+```
+
+### Barrier
+
+```python
+qasm2.barrier(qubits)    # Barrier instruction
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+qreg q[3];
+
+barrier q[0], q[1], q[2];
+```
+
+## Core Operations
+
+The `core` dialect provides fundamental QASM2 operations.
+
+### Register Creation
+
+```python
+qasm2.qreg(n_qubits)     # Create quantum register
+qasm2.creg(n_bits)       # Create classical register
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+qreg q[5];    // 5-qubit quantum register
+creg c[5];    // 5-bit classical register
+```
+
+### Measurement
+
+```python
+qasm2.measure(qarg, cbit)     # Measure single qubit
+qasm2.measure(qreg, creg)     # Measure entire register
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+qreg q[2];
+creg c[2];
+
+measure q[0] -> c[0];   // Single qubit
+measure q -> c;         // Entire register
+```
+
+### Reset
+
+```python
+qasm2.reset(qarg)        # Reset qubit to |0⟩
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+qreg q[1];
+
+reset q[0];
+```
+
+## Expression Dialect
+
+The `expr` dialect provides mathematical functions for gate parameters.
+
+### Mathematical Functions
+
+```python
+qasm2.sin(value)         # Sine
+qasm2.cos(value)         # Cosine
+qasm2.tan(value)         # Tangent
+qasm2.exp(value)         # Exponential
+qasm2.ln(value)          # Natural logarithm
+qasm2.sqrt(value)        # Square root
+```
+
+**QASM2 Example:**
+```qasm
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[1];
+
+rx(sin(pi/4)) q[0];
+ry(cos(pi/3)) q[0];
+rz(sqrt(2)*pi) q[0];
+```
+
+## Types
+
+### QReg
+
+```python
+from bloqade.qasm2 import QReg
+
+qreg: QReg = qasm2.qreg(5)
+# Access individual qubits
+qubit = qreg[0]
+```
+
+Runtime representation of a quantum register. Provides indexing to access individual qubits.
+
+### CReg
+
+```python
+from bloqade.qasm2 import CReg
+
+creg: CReg = qasm2.creg(5)
+# Access individual bits
+bit = creg[0]
+```
+
+Runtime representation of a classical register. Provides indexing to access individual bits.
+
+### Bit
+
+```python
+from bloqade.qasm2 import Bit
+```
+
+Runtime representation of a classical bit. Base class for specific bit types used in quantum register dialects.
+
+## Complete Example
+
+```python
+from bloqade import qasm2
+
+# Create a Bell state with measurement
+bell_circuit = qasm2.loads('''
+OPENQASM 2.0;
+include "qelib1.inc";
+
+qreg q[2];
+creg c[2];
+
+// Create Bell state
+h q[0];
+cx q[0], q[1];
+
+// Add barrier
+barrier q;
+
+// Measure
+measure q -> c;
+''')
+
+# Use math functions in gate parameters
+parametric_circuit = qasm2.loads('''
+OPENQASM 2.0;
+include "qelib1.inc";
+
+qreg q[1];
+
+rx(sin(pi/4)) q[0];
+ry(cos(pi/6)) q[0];
+rz(sqrt(2)*pi/4) q[0];
+''')
+```

@@ -1,0 +1,290 @@
+---
+title: Measurement Operations
+description: Functions for measuring qubits and analyzing measurement results in Bloqade Circuit
+---
+
+## Overview
+
+Measurement operations provide functions for measuring qubits and analyzing measurement results. These operations support both individual measurements and batch measurements of qubit lists.
+
+## MeasurementResult Type
+
+### `MeasurementResult`
+
+Represents the result of a qubit measurement.
+
+```python
+from bloqade.types import MeasurementResult
+```
+
+<Note>
+A `MeasurementResult` can represent measurement outcomes of 0 and 1, as well as atoms that are lost during measurement.
+</Note>
+
+## Functions
+
+### `measure`
+
+Measure a qubit or list of qubits.
+
+```python
+from bloqade.qubit import measure
+
+# Single qubit
+def measure(qubit: Qubit) -> MeasurementResult
+
+# Multiple qubits (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.measure(qubits: IList[Qubit, N]) -> IList[MeasurementResult, N]
+```
+
+**Parameters:**
+- `qubit` (Qubit): The qubit to measure (single qubit version)
+- `qubits` (IList[Qubit, N]): The list of qubits to measure (broadcast version)
+
+**Returns:**
+- `MeasurementResult`: The result of the measurement (single qubit version)
+- `IList[MeasurementResult, N]`: The list containing the results of the measurements (broadcast version)
+
+<Note>
+A MeasurementResult can represent both 0 and 1, but also atoms that are lost.
+</Note>
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(3)
+    
+    # Apply some operations
+    squin.h(q[0])
+    squin.x(q[1])
+    
+    # Measure a single qubit
+    m0 = squin.qubit.measure(q[0])
+    
+    # Measure all qubits
+    measurements = squin.broadcast.measure(q)
+    
+    return measurements
+```
+
+---
+
+### `is_zero`
+
+Check if a measurement result corresponds to measuring the zero state.
+
+```python
+from bloqade.qubit import is_zero
+
+# Single measurement
+def is_zero(measurement: MeasurementResult) -> bool
+
+# Multiple measurements (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.is_zero(measurements: IList[MeasurementResult, N]) -> IList[bool, N]
+```
+
+**Parameters:**
+- `measurement` (MeasurementResult): The measurement result to check (single measurement version)
+- `measurements` (IList[MeasurementResult, N]): The list of measurement results to check (broadcast version)
+
+**Returns:**
+- `bool`: True if the measurement result is 0, False otherwise (single measurement version)
+- `IList[bool, N]`: A list of booleans indicating whether each measurement is 0 (broadcast version)
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(2)
+    
+    # q[0] is in |0⟩, q[1] is in |1⟩
+    squin.x(q[1])
+    
+    m = squin.broadcast.measure(q)
+    
+    # Check individual measurement
+    if squin.qubit.is_zero(m[0]):
+        # This branch will be taken
+        pass
+    
+    # Check all measurements
+    zero_results = squin.broadcast.is_zero(m)
+    # zero_results[0] == True, zero_results[1] == False
+    
+    return zero_results
+```
+
+---
+
+### `is_one`
+
+Check if a measurement result corresponds to measuring the one state.
+
+```python
+from bloqade.qubit import is_one
+
+# Single measurement
+def is_one(measurement: MeasurementResult) -> bool
+
+# Multiple measurements (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.is_one(measurements: IList[MeasurementResult, N]) -> IList[bool, N]
+```
+
+**Parameters:**
+- `measurement` (MeasurementResult): The measurement result to check (single measurement version)
+- `measurements` (IList[MeasurementResult, N]): The list of measurement results to check (broadcast version)
+
+**Returns:**
+- `bool`: True if the measurement result is 1, False otherwise (single measurement version)
+- `IList[bool, N]`: A list of booleans indicating whether each measurement is 1 (broadcast version)
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(2)
+    
+    # Apply X gate to first qubit
+    squin.x(q[0])
+    
+    m = squin.broadcast.measure(q)
+    
+    # Check if first qubit measured as |1⟩
+    if squin.qubit.is_one(m[0]):
+        # This branch will be taken
+        pass
+    
+    return m
+```
+
+---
+
+### `is_lost`
+
+Check if a measurement result indicates atom loss.
+
+```python
+from bloqade.qubit import is_lost
+
+# Single measurement
+def is_lost(measurement: MeasurementResult) -> bool
+
+# Multiple measurements (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.is_lost(measurements: IList[MeasurementResult, N]) -> IList[bool, N]
+```
+
+**Parameters:**
+- `measurement` (MeasurementResult): The measurement result to check (single measurement version)
+- `measurements` (IList[MeasurementResult, N]): The list of measurement results to check (broadcast version)
+
+**Returns:**
+- `bool`: True if the measurement indicates atom loss, False otherwise (single measurement version)
+- `IList[bool, N]`: A list of booleans indicating whether each measurement indicates atom loss (broadcast version)
+
+<Note>
+Atom loss can occur in neutral atom quantum computing platforms. This function helps detect and handle such cases.
+</Note>
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(3)
+    
+    # Apply operations
+    squin.broadcast.h(q)
+    
+    m = squin.broadcast.measure(q)
+    
+    # Check for atom loss
+    lost_atoms = squin.broadcast.is_lost(m)
+    
+    # Handle lost atoms
+    for i in range(3):
+        if squin.qubit.is_lost(m[i]):
+            # Handle the lost atom case
+            pass
+    
+    return m
+```
+
+---
+
+### `get_measurement_id`
+
+Get the global, unique ID of a measurement result.
+
+```python
+from bloqade.qubit import get_measurement_id
+
+# Single measurement
+def get_measurement_id(measurement: MeasurementResult) -> int
+
+# Multiple measurements (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.get_measurement_id(
+    measurements: IList[MeasurementResult, N]
+) -> IList[int, N]
+```
+
+**Parameters:**
+- `measurement` (MeasurementResult): The measurement of which you want to know the ID (single measurement version)
+- `measurements` (IList[MeasurementResult, N]): The list of measurements of which you want to know the IDs (broadcast version)
+
+**Returns:**
+- `int`: The global, unique ID of the measurement (single measurement version)
+- `IList[int, N]`: The list of global, unique IDs of the measurements (broadcast version)
+
+**Example:**
+
+```python
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel(fold=False)
+def main():
+    q = squin.qalloc(2)
+    
+    qid = squin.qubit.get_qubit_id(q[0])
+    
+    # First measurement
+    m1 = squin.qubit.measure(q[qid])
+    
+    # Apply operation and measure again
+    squin.x(q[qid])
+    m2 = squin.qubit.measure(q[qid])
+    
+    # Get measurement IDs
+    m1_id = squin.qubit.get_measurement_id(m1)
+    m2_id = squin.qubit.get_measurement_id(m2)
+    
+    # IDs are unique and sequential
+    # m1_id will be 0, m2_id will be 1
+    
+    return squin.broadcast.measure(q)
+
+sim = StackMemorySimulator(min_qubits=2)
+result = sim.run(main)
+```
+
+## See Also
+
+- [Qubit Operations](/api/qubit/operations) - Functions for creating and managing qubits
+- [Circuit Types](/api/types) - Core types used in Bloqade Circuit

@@ -1,0 +1,250 @@
+---
+title: Installation
+description: Install Bloqade Circuit and configure optional dependencies for your quantum computing workflow
+---
+
+Bloqade Circuit requires Python 3.10 or higher. This guide covers installation methods and optional dependencies.
+
+## Installation Methods
+
+<Steps>
+  <Step title="Install with uv (Recommended)">
+    [uv](https://github.com/astral-sh/uv) is a fast Python package installer and resolver. It's the recommended way to install Bloqade Circuit:
+
+    ```bash
+    uv add bloqade-circuit
+    ```
+
+    For new projects, you can also use:
+
+    ```bash
+    uv init my-quantum-project
+    cd my-quantum-project
+    uv add bloqade-circuit
+    ```
+  </Step>
+
+  <Step title="Install with pip">
+    You can also install using pip:
+
+    ```bash
+    pip install bloqade-circuit
+    ```
+
+    For development installations from source:
+
+    ```bash
+    git clone https://github.com/QuEraComputing/bloqade-circuit.git
+    cd bloqade-circuit
+    pip install -e .
+    ```
+  </Step>
+
+  <Step title="Verify Installation">
+    Verify your installation by importing the package:
+
+    ```python
+    from bloqade import qasm2
+    from bloqade.pyqrack import StackMemorySimulator
+
+    print("Bloqade Circuit installed successfully!")
+    ```
+  </Step>
+</Steps>
+
+## Core Dependencies
+
+Bloqade Circuit automatically installs these core dependencies:
+
+- **numpy** (≥1.22.0): Numerical computing
+- **scipy** (≥1.13.1): Scientific computing
+- **kirin-toolchain** (~0.22.2): IR framework for quantum circuits
+- **rich** (≥13.9.4): Terminal formatting and output
+- **pydantic** (≥1.3.0, &lt;2.11.0): Data validation
+- **pandas** (≥2.2.3): Data manipulation
+- **pyqrack-cpu** (≥1.70.4): CPU-based quantum simulation backend
+- **bloqade-decoders** (≥0.4.0, &lt;0.6.0): Result decoding utilities
+
+## Optional Dependencies
+
+Bloqade Circuit offers several optional feature sets. Install them based on your needs:
+
+### QASM2 Support
+
+For advanced QASM2 parsing capabilities:
+
+```bash
+uv add "bloqade-circuit[qasm2]"
+# or with pip
+pip install "bloqade-circuit[qasm2]"
+```
+
+**Includes**: lark (≥1.2.2) for parsing
+
+### Visualization
+
+For circuit visualization and plotting:
+
+```bash
+uv add "bloqade-circuit[vis]"
+# or with pip
+pip install "bloqade-circuit[vis]"
+```
+
+**Includes**:
+- tqdm (≥4.66.5): Progress bars
+- matplotlib (≥3.9.2): Plotting
+- pyqt5 (≥5.15.11): GUI support (Linux/macOS)
+- ffmpeg (≥1.4): Animation export
+
+### Cirq Integration
+
+For interoperability with Google's Cirq framework:
+
+```bash
+uv add "bloqade-circuit[cirq]"
+# or with pip
+pip install "bloqade-circuit[cirq]"
+```
+
+**Includes**:
+- cirq-core (≥1.4.1): Core Cirq library
+- cirq-core[contrib] (≥1.4.1): Contrib modules
+- numba (≥0.63.1): JIT compilation
+- qpsolvers[clarabel] (≥4.7.0): Optimization solvers
+
+### GPU Acceleration
+
+For GPU-accelerated quantum simulation:
+
+<CodeGroup>
+```bash OpenCL
+uv add "bloqade-circuit[pyqrack-opencl]"
+# or with pip
+pip install "bloqade-circuit[pyqrack-opencl]"
+```
+
+```bash CUDA
+uv add "bloqade-circuit[pyqrack-cuda]"
+# or with pip
+pip install "bloqade-circuit[pyqrack-cuda]"
+```
+</CodeGroup>
+
+<Note>
+  GPU backends require appropriate hardware and drivers (OpenCL runtime or CUDA toolkit).
+</Note>
+
+### Additional Simulators
+
+<Tabs>
+  <Tab title="STIM">
+    For stabilizer circuit simulation:
+
+    ```bash
+    uv add "bloqade-circuit[stim]"
+    # or with pip
+    pip install "bloqade-circuit[stim]"
+    ```
+
+    **Includes**: stim (≥1.15.0)
+  </Tab>
+
+  <Tab title="TSIM">
+    For tensor network simulation:
+
+    ```bash
+    uv add "bloqade-circuit[tsim]"
+    # or with pip
+    pip install "bloqade-circuit[tsim]"
+    ```
+
+    **Includes**: bloqade-tsim (≥0.1.0)
+  </Tab>
+
+  <Tab title="qBraid">
+    For qBraid platform integration:
+
+    ```bash
+    uv add "bloqade-circuit[qbraid]"
+    # or with pip
+    pip install "bloqade-circuit[qbraid]"
+    ```
+
+    **Includes**: qbraid (≥0.9.3)
+  </Tab>
+</Tabs>
+
+## Complete Installation
+
+To install all optional dependencies at once:
+
+```bash
+uv add "bloqade-circuit[qasm2,vis,cirq,stim,qbraid]"
+# or with pip
+pip install "bloqade-circuit[qasm2,vis,cirq,stim,qbraid]"
+```
+
+<Warning>
+  The complete installation includes many large dependencies. Install only what you need for your workflow.
+</Warning>
+
+## Development Installation
+
+For contributing to Bloqade Circuit:
+
+```bash
+git clone https://github.com/QuEraComputing/bloqade-circuit.git
+cd bloqade-circuit
+
+# Install with development dependencies
+uv sync --group dev
+
+# Or with pip
+pip install -e ".[qasm2,vis,cirq,stim]"
+pip install black pytest mypy pyright ruff pre-commit
+```
+
+## System Requirements
+
+- **Python**: 3.10 or higher
+- **Operating System**: Linux, macOS, or Windows
+- **Memory**: Minimum 4GB RAM (8GB+ recommended for large circuits)
+- **CPU**: Multi-core processor recommended for parallel simulation
+- **GPU** (optional): OpenCL or CUDA compatible GPU for accelerated simulation
+
+## Troubleshooting
+
+### Import Errors
+
+If you encounter import errors, ensure your Python version meets requirements:
+
+```bash
+python --version  # Should be 3.10 or higher
+```
+
+### PyQrack Issues
+
+If PyQrack fails to initialize:
+
+1. Ensure you have the correct backend installed (CPU/OpenCL/CUDA)
+2. Check that OpenCL or CUDA drivers are properly installed for GPU backends
+3. Try the CPU-only version first: `pip install pyqrack-cpu`
+
+### Dependency Conflicts
+
+If you experience dependency conflicts:
+
+```bash
+# With uv (automatically resolves conflicts)
+uv add bloqade-circuit --upgrade
+
+# With pip
+pip install --upgrade bloqade-circuit
+```
+
+## Next Steps
+
+<Card title="Quick Start" icon="rocket" href="/quickstart">
+  Now that you've installed Bloqade Circuit, build your first quantum circuit!
+</Card>

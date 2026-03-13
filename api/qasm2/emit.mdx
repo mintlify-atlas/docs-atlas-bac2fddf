@@ -1,0 +1,206 @@
+---
+title: Emit
+description: Emit QASM2 code from Bloqade kernels
+---
+
+The `emit` module provides functionality to convert Bloqade kernel objects into QASM2 code.
+
+## QASM2 Target
+
+### QASM2
+
+```python
+from bloqade.qasm2.emit import QASM2
+
+target = QASM2(
+    qelib1: bool = True,
+    allow_parallel: bool = False,
+    allow_global: bool = False,
+    custom_gate: bool = True,
+    unroll_ifs: bool = True,
+    allow_noise: bool = True
+)
+```
+
+QASM2 target for Bloqade kernels. Accepts a Bloqade kernel and produces an AST that can be converted to a string for printing or saving.
+
+**Parameters:**
+
+- `qelib1` (bool): Include the `include "qelib1.inc"` line in the resulting QASM2 AST. Defaults to `True`.
+- `allow_parallel` (bool): Allow parallel gates in the resulting QASM2 AST. Defaults to `False`. If `False` and the input kernel uses parallel gates, they will be rewritten into uop gates.
+- `allow_global` (bool): Allow global gates in the resulting QASM2 AST. Defaults to `False`. If `False` and the input kernel uses global gates, they will be rewritten into parallel gates.
+- `custom_gate` (bool): Include custom gate definitions in the resulting QASM2 AST. Defaults to `True`. If `False`, all `qasm2.gate` will be inlined.
+- `unroll_ifs` (bool): Unrolls if statements with multiple QASM2 statements in the body to produce valid QASM2 output, which only allows a single operation in an if body. Defaults to `True`.
+- `allow_noise` (bool): Allow noise operations in the resulting QASM2 AST. Defaults to `True`.
+
+**Example:**
+
+```python
+from bloqade.qasm2.emit import QASM2
+
+# Create a target with default settings
+target = QASM2()
+
+# Create a target with custom settings
+target = QASM2(
+    qelib1=True,
+    allow_parallel=True,
+    custom_gate=False
+)
+```
+
+### emit
+
+```python
+target.emit(entry: ir.Method) -> ast.MainProgram
+```
+
+Emit a QASM2 AST from the Bloqade kernel.
+
+**Parameters:**
+
+- `entry` (ir.Method): The Bloqade kernel to convert to the QASM2 AST.
+
+**Returns:**
+
+- `ast.MainProgram`: A QASM2 AST object.
+
+**Example:**
+
+```python
+from bloqade.qasm2.emit import QASM2
+from bloqade import qasm2
+
+# Load a kernel
+kernel = qasm2.loads('''
+OPENQASM 2.0;
+qreg q[2];
+creg c[2];
+h q[0];
+cx q[0], q[1];
+measure q -> c;
+''')
+
+# Create target and emit AST
+target = QASM2()
+ast_output = target.emit(kernel)
+```
+
+### emit_str
+
+```python
+target.emit_str(entry: ir.Method) -> str
+```
+
+Emit a QASM2 string from the Bloqade kernel.
+
+**Parameters:**
+
+- `entry` (ir.Method): The Bloqade kernel to convert to the QASM2 string.
+
+**Returns:**
+
+- `str`: A string with the QASM2 representation of the kernel.
+
+**Example:**
+
+```python
+from bloqade.qasm2.emit import QASM2
+from bloqade import qasm2
+
+# Load a kernel
+kernel = qasm2.loads('''
+OPENQASM 2.0;
+qreg q[2];
+creg c[2];
+h q[0];
+cx q[0], q[1];
+measure q -> c;
+''')
+
+# Create target and emit string
+target = QASM2()
+qasm_code = target.emit_str(kernel)
+print(qasm_code)
+```
+
+## Emission Options
+
+### Gate Rewriting
+
+The QASM2 target can automatically rewrite gates to match different dialects:
+
+**Global to Parallel:**
+```python
+# Rewrite global gates to parallel gates
+target = QASM2(allow_global=False, allow_parallel=True)
+```
+
+**Parallel to UOp:**
+```python
+# Rewrite parallel gates to universal operations
+target = QASM2(allow_parallel=False)
+```
+
+**Combined:**
+```python
+# Rewrite global -> parallel -> uop
+target = QASM2(allow_global=False, allow_parallel=False)
+```
+
+### Custom Gates
+
+Control how custom gates are handled:
+
+**Include Custom Gate Definitions:**
+```python
+target = QASM2(custom_gate=True)
+# Emits gate definitions followed by gate calls
+```
+
+**Inline Custom Gates:**
+```python
+target = QASM2(custom_gate=False)
+# Expands all gate calls inline
+```
+
+### Conditional Statements
+
+Unroll if statements for QASM2 compatibility:
+
+```python
+target = QASM2(unroll_ifs=True)
+# Ensures each if body contains only a single operation
+```
+
+## Complete Example
+
+```python
+from bloqade.qasm2.emit import QASM2
+from bloqade import qasm2
+
+# Define a quantum circuit in Python
+@qasm2.gate
+def bell_gate(q0, q1):
+    qasm2.h(q0)
+    qasm2.cx(q0, q1)
+
+# Create a kernel using the gate
+kernel = qasm2.loads('''
+OPENQASM 2.0;
+qreg q[2];
+creg c[2];
+bell_gate q[0], q[1];
+measure q -> c;
+''')
+
+# Emit with custom gate definitions
+target = QASM2(custom_gate=True, qelib1=True)
+qasm_code = target.emit_str(kernel)
+print(qasm_code)
+
+# Emit with inlined gates
+target_inline = QASM2(custom_gate=False, qelib1=True)
+qasm_code_inline = target_inline.emit_str(kernel)
+print(qasm_code_inline)
+```

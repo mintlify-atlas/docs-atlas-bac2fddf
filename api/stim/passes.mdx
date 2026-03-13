@@ -1,0 +1,451 @@
+---
+title: "STIM Passes"
+description: "Compilation passes for converting circuits to STIM IR"
+---
+
+STIM passes transform quantum circuits from high-level representations (like Squin) into STIM-compatible IR. These passes perform analysis, rewriting, and optimization to prepare circuits for emission to STIM format.
+
+## SquinToStimPass
+
+The main compilation pass that converts Squin circuits to STIM IR.
+
+```python
+from bloqade.stim.passes import SquinToStimPass
+from kirin import ir
+
+method: ir.Method = ...  # Your Squin circuit
+
+pass_instance = SquinToStimPass(
+    dialects=method.dialects,
+    no_raise=False
+)
+
+rewrite_result = pass_instance.unsafe_run(method)
+```
+
+### Pass Pipeline
+
+The `SquinToStimPass` executes a multi-stage compilation pipeline:
+
+#### 1. Flattening and Inlining
+
+```python
+# Aggressively inline function calls and simplify control flow
+rewrite_result = Flatten(dialects=mt.dialects, no_raise=self.no_raise).fixpoint(mt)
+```
+
+Flattening removes function call boundaries and unrolls loops to create a flat, analyzable circuit.
+
+#### 2. Analysis Phase
+
+Two key analyses are performed:
+
+```python
+# Measurement ID analysis - tracks measurement results
+mia = MeasurementIDAnalysis(dialects=mt.dialects)
+meas_analysis_frame, _ = mia.run(mt)
+
+# Address analysis - maps logical qubits to physical indices
+aa = AddressAnalysis(dialects=mt.dialects)
+address_analysis_frame, _ = aa.run(mt)
+```
+
+These analyses enable:
+- Tracking which measurements contribute to detectors/observables
+- Mapping register addressing to concrete qubit indices
+
+#### 3. Control Flow Rewriting
+
+```python
+Chain(
+    Walk(IfToStim(measure_frame=meas_analysis_frame)),
+    Walk(SetDetectorToStim(measure_id_frame=meas_analysis_frame)),
+    Walk(SetObservableToStim(measure_id_frame=meas_analysis_frame)),
+    Fixpoint(Walk(DeadCodeElimination())),
+)
+```
+
+Converts conditional operations based on measurement results to STIM's record-based control flow.
+
+#### 4. Noise Conversion
+
+```python
+Walk(SquinNoiseToStim()).rewrite(mt.code)
+```
+
+Rewrites Squin noise channels to STIM noise operations:
+- `squin.noise.Depolarize` → `stim.noise.Depolarize1`
+- `squin.noise.SingleQubitPauliChannel` → `stim.noise.PauliChannel1`
+- `squin.noise.TwoQubitPauliChannel` → `stim.noise.PauliChannel2`
+- `squin.noise.QubitLoss` → `stim.noise.QubitLoss`
+
+#### 5. Gate Conversion
+
+```python
+# Convert U3 gates to Clifford approximations
+Walk(SquinU3ToClifford()).rewrite(mt.code)
+
+# Convert qubits and measurements
+Walk(
+    Chain(
+        SquinQubitToStim(),
+        SquinMeasureToStim(),
+    )
+).rewrite(mt.code)
+```
+
+Transforms:
+- `squin.gate.U3` → Clifford decomposition
+- `squin.gate.H`, `squin.gate.CNOT`, etc. → `stim.gate.*`
+- `squin.measure.MZ` → `stim.collapse.MZ`
+
+#### 6. Constant Propagation
+
+```python
+# Convert Python constants to STIM constants
+Walk(PyConstantToStim()).rewrite(mt.code)
+```
+
+Replaces Python-level constants with STIM-level constant representations.
+
+#### 7. Cleanup
+
+```python
+Fixpoint(
+    Walk(
+        Chain(
+            DeadCodeElimination(),
+            CommonSubexpressionElimination(),
+            RemoveDeadRegister(),
+        )
+    )
+).rewrite(mt.code)
+```
+
+Final optimization:
+- Remove unused statements
+- Eliminate redundant computations
+- Clean up leftover register allocations
+
+### Example
+
+```python
+from bloqade.stim.passes import SquinToStimPass
+from bloqade.squin.circuit import Circuit
+import io
+
+# Create Squin circuit
+circ = Circuit()
+circ.h(0, 1)
+circ.cx(0, 1)
+circ.depolarize(0.001, 0, 1)
+circ.mz(0, 1, p=0.01)
+
+# Get IR method
+method = circ.compile()
+
+# Convert to STIM
+pass_instance = SquinToStimPass(dialects=method.dialects, no_raise=False)
+pass_instance.unsafe_run(method)
+
+# Now method contains STIM IR
+```
+
+## Flatten Pass
+
+The `Flatten` pass aggressively inlines and simplifies circuits for analysis.
+
+```python
+from bloqade.stim.passes.flatten import Flatten
+
+flatten_pass = Flatten(
+    dialects=method.dialects,
+    no_raise=False
+)
+
+rewrite_result = flatten_pass.unsafe_run(method)
+```
+
+### Components
+
+#### 1. AggressiveUnroll
+
+Unrolls loops and expands dynamic control flow:
+
+```python
+# Before
+for i in range(10):
+    H(i)
+
+# After
+H(0)
+H(1)
+H(2)
+# ... (up to 9)
+```
+
+#### 2. StimSimplifyIfs
+
+Simplifies conditional statements:
+
+```python
+# Before
+if measurement_result:
+    X(0)
+else:
+    pass
+
+# After (if measurement_result is always True)
+X(0)
+```
+
+### Usage with Fixpoint
+
+Flattening is typically applied repeatedly until convergence:
+
+```python
+from kirin.rewrite import Fixpoint
+
+# Flatten until no more changes occur
+Fixpoint(
+    Flatten(dialects=method.dialects, no_raise=False)
+).rewrite(method.code)
+```
+
+## StimSimplifyIfs Pass
+
+Simplifies control flow in STIM circuits.
+
+```python
+from bloqade.stim.passes.simplify_ifs import StimSimplifyIfs
+
+simplify_pass = StimSimplifyIfs(
+    dialects=method.dialects,
+    no_raise=False
+)
+
+rewrite_result = simplify_pass.unsafe_run(method)
+```
+
+### Simplification Steps
+
+#### 1. Unused Yield Elimination
+
+```python
+Walk(UnusedYield())
+```
+
+Removes yields from conditionals when results are unused.
+
+#### 2. Lift Then Body
+
+```python
+Walk(StimLiftThenBody())
+```
+
+Hoists statements out of conditional blocks when safe:
+
+```python
+# Before
+if condition:
+    H(0)
+    X(1)
+
+# After (if H(0) doesn't depend on condition)
+H(0)
+if condition:
+    X(1)
+```
+
+#### 3. Split If Statements
+
+```python
+Walk(StimSplitIfStmts())
+```
+
+Splits complex conditionals into simpler forms:
+
+```python
+# Before
+if cond1 and cond2:
+    X(0)
+
+# After
+if cond1:
+    if cond2:
+        X(0)
+```
+
+#### 4. Constant Folding
+
+```python
+Chain(
+    Fixpoint(Walk(ConstantFold())),
+    Walk(ConstList2IList()),
+    Walk(CommonSubexpressionElimination()),
+)
+```
+
+Evaluates constant expressions at compile time.
+
+### Example
+
+```python
+from bloqade.stim.passes.simplify_ifs import StimSimplifyIfs
+from kirin import ir
+
+method: ir.Method = ...  # Circuit with conditionals
+
+# Simplify control flow
+pass_instance = StimSimplifyIfs(dialects=method.dialects, no_raise=False)
+pass_instance.unsafe_run(method)
+```
+
+## Conversion Example
+
+Complete workflow from Squin to STIM:
+
+```python
+from bloqade.squin.circuit import Circuit
+from bloqade.stim.upstream import squin_to_stim
+from bloqade.stim.emit import EmitStimMain
+import io
+
+# Create Squin circuit
+circ = Circuit()
+circ.h(0, 1, 2)
+circ.cx(0, 1)
+circ.cx(1, 2)
+circ.depolarize(0.001, 0, 1, 2)
+circ.mz(0, 1, 2, p=0.01)
+
+# Compile to IR and convert to STIM
+method = circ.compile()
+stim_method = squin_to_stim(method)
+
+# Emit to STIM string
+output = io.StringIO()
+emitter = EmitStimMain(io=output)
+emitter.initialize()
+frame = emitter.initialize_frame(stim_method.code)
+emitter.frame_eval(frame, stim_method.code)
+
+print(output.getvalue())
+```
+
+Output:
+```stim
+H 0 1 2
+CX 0 1
+CX 1 2
+DEPOLARIZE1(0.001) 0 1 2
+MZ(0.01) 0 1 2
+```
+
+## Pass Composition
+
+Passes can be chained together using Kirin's rewrite combinators:
+
+```python
+from kirin.rewrite import Chain, Walk, Fixpoint
+
+# Sequential execution
+Chain(
+    Pass1(),
+    Pass2(),
+    Pass3(),
+).rewrite(method.code)
+
+# Repeated until convergence
+Fixpoint(
+    Chain(
+        Pass1(),
+        Pass2(),
+    )
+).rewrite(method.code)
+
+# Apply to all statements
+Walk(RewriteRule()).rewrite(method.code)
+```
+
+## Rewrite Rules
+
+Key rewrite rules used in STIM passes:
+
+### SquinNoiseToStim
+
+Converts Squin noise channels:
+
+```python
+from bloqade.stim.rewrite import SquinNoiseToStim
+
+Walk(SquinNoiseToStim()).rewrite(method.code)
+```
+
+### SquinQubitToStim
+
+Maps qubit addressing:
+
+```python
+from bloqade.stim.rewrite import SquinQubitToStim
+
+Walk(SquinQubitToStim()).rewrite(method.code)
+```
+
+### SquinMeasureToStim
+
+Converts measurements:
+
+```python
+from bloqade.stim.rewrite import SquinMeasureToStim
+
+Walk(SquinMeasureToStim()).rewrite(method.code)
+```
+
+### IfToStim
+
+Rewrites conditionals:
+
+```python
+from bloqade.stim.rewrite import IfToStim
+
+Walk(IfToStim(measure_frame=meas_analysis_frame)).rewrite(method.code)
+```
+
+## Analysis Integration
+
+Passes integrate with analysis frameworks:
+
+```python
+from bloqade.analysis.measure_id import MeasurementIDAnalysis
+from bloqade.analysis.address import AddressAnalysis
+
+# Run analyses
+mia = MeasurementIDAnalysis(dialects=method.dialects)
+meas_frame, _ = mia.run(method)
+
+aa = AddressAnalysis(dialects=method.dialects)
+addr_frame, _ = aa.run(method)
+
+# Use analysis results in rewrites
+Walk(IfToStim(measure_frame=meas_frame)).rewrite(method.code)
+```
+
+## Error Handling
+
+Passes support optional error suppression:
+
+```python
+# Raise on errors (default)
+pass_instance = SquinToStimPass(dialects=method.dialects, no_raise=False)
+
+# Suppress errors and continue
+pass_instance = SquinToStimPass(dialects=method.dialects, no_raise=True)
+```
+
+## Related
+
+- [STIM Dialects](/api/stim/dialects): STIM IR dialect definitions
+- [STIM Emission](/api/stim/emit): Generating STIM strings
+- [Squin Dialect](/dialects/squin): Source quantum circuit dialect
+- [Rewrite System](/concepts/circuits): Kirin rewrite framework

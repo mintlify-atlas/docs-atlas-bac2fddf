@@ -1,0 +1,185 @@
+---
+title: Parse
+description: Parse QASM2 code into Bloqade kernels
+---
+
+The `parse` module provides functionality to load and parse QASM2 code into Bloqade kernel objects.
+
+## Loading Functions
+
+### loads
+
+```python
+from bloqade import qasm2
+
+method = qasm2.loads(
+    qasm: str,
+    *,
+    kernel_name: str = "main",
+    dialects: ir.DialectGroup | None = None,
+    returns: str | None = None,
+    globals: dict[str, Any] | None = None,
+    file: str | None = None,
+    lineno_offset: int = 0,
+    col_offset: int = 0,
+    compactify: bool = True
+) -> ir.Method[[], None]
+```
+
+Loads a QASM2 string and returns the corresponding kernel object.
+
+**Parameters:**
+
+- `qasm` (str): The QASM2 string to load.
+
+**Keyword Arguments:**
+
+- `kernel_name` (str): The name of the kernel to load. Defaults to `"main"`.
+- `dialects` (ir.DialectGroup | None): The dialects to use. Defaults to `qasm2.main`.
+- `returns` (str | None): The return type of the kernel. Defaults to `None`.
+- `globals` (dict[str, Any] | None): The global variables to use. Defaults to `None`.
+- `file` (str | None): The file name for error reporting. Defaults to `None`.
+- `lineno_offset` (int): The line number offset for error reporting. Defaults to `0`.
+- `col_offset` (int): The column number offset for error reporting. Defaults to `0`.
+- `compactify` (bool): Whether to compactify the output. Defaults to `True`.
+
+**Returns:**
+
+- `ir.Method[[], None]`: A Bloqade kernel method object.
+
+**Example:**
+
+```python
+from bloqade import qasm2
+
+method = qasm2.loads('''
+OPENQASM 2.0;
+qreg q[2];
+creg c[2];
+h q[0];
+cx q[0], q[1];
+measure q[0] -> c[0];
+''')
+```
+
+### loadfile
+
+```python
+from bloqade import qasm2
+
+method = qasm2.loadfile(
+    qasm_file: str | pathlib.Path,
+    *,
+    kernel_name: str = "main",
+    dialects: ir.DialectGroup | None = None,
+    returns: str | None = None,
+    globals: dict[str, Any] | None = None,
+    file: str | None = None,
+    lineno_offset: int = 0,
+    col_offset: int = 0,
+    compactify: bool = True
+) -> ir.Method[[], None]
+```
+
+Loads a QASM2 file and returns the corresponding kernel object. See also [`loads`](#loads).
+
+**Parameters:**
+
+- `qasm_file` (str | pathlib.Path): The QASM2 file to load.
+
+**Keyword Arguments:**
+
+- `kernel_name` (str): The name of the kernel to load. Defaults to `"main"`.
+- `dialects` (ir.DialectGroup | None): The dialects to use. Defaults to `qasm2.main`.
+- `returns` (str | None): The return type of the kernel. Defaults to `None`.
+- `globals` (dict[str, Any] | None): The global variables to use. Defaults to `None`.
+- `file` (str | None): The file name for error reporting. Defaults to `None`.
+- `lineno_offset` (int): The line number offset for error reporting. Defaults to `0`.
+- `col_offset` (int): The column number offset for error reporting. Defaults to `0`.
+- `compactify` (bool): Whether to compactify the output. Defaults to `True`.
+
+**Returns:**
+
+- `ir.Method[[], None]`: A Bloqade kernel method object.
+
+**Example:**
+
+```python
+from bloqade import qasm2
+import pathlib
+
+method = qasm2.loadfile("bell_state.qasm")
+# or with pathlib
+method = qasm2.loadfile(pathlib.Path("bell_state.qasm"))
+```
+
+## Parsing Options
+
+### Dialects
+
+Dialects determine which QASM2 operations are supported during parsing. By default, `qasm2.main` dialect is used, which includes:
+
+- Core operations (qreg, creg, measure, reset)
+- Universal gates (U, CX)
+- Expression support
+- Conditional statements (if)
+- Indexing operations
+
+You can specify custom dialects for extended functionality:
+
+```python
+from bloqade import qasm2
+
+# Use extended dialect for additional gates
+method = qasm2.loads(
+    qasm_code,
+    dialects=qasm2.extended
+)
+```
+
+### Error Reporting
+
+The `file`, `lineno_offset`, and `col_offset` parameters allow you to customize error reporting:
+
+```python
+method = qasm2.loads(
+    qasm_code,
+    file="my_circuit.qasm",
+    lineno_offset=10,  # Error line numbers start at line 10
+    col_offset=0
+)
+```
+
+### Return Values
+
+You can specify a variable to return from the kernel:
+
+```python
+method = qasm2.loads(
+    qasm_code,
+    returns="my_creg"  # Return the classical register named my_creg
+)
+```
+
+## Complete Example
+
+```python
+from bloqade import qasm2
+
+# Load a Bell state circuit
+bell_circuit = qasm2.loads('''
+OPENQASM 2.0;
+include "qelib1.inc";
+
+qreg q[2];
+creg c[2];
+
+h q[0];
+cx q[0], q[1];
+
+measure q -> c;
+''')
+
+# The kernel is ready to use
+print(bell_circuit)
+```

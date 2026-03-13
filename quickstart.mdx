@@ -1,80 +1,243 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Build your first quantum circuit with Bloqade Circuit in minutes
 ---
 
-## Get started in three steps
+Get up and running with Bloqade Circuit by creating a simple Bell state circuit.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Ensure you have Bloqade Circuit installed. If not, follow the [installation guide](/installation).
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+```bash
+uv add bloqade-circuit
+# or
+pip install bloqade-circuit
+```
+
+## Your First Circuit
+
+Let's create a Bell state - one of the simplest examples of quantum entanglement.
+
+<Steps>
+  <Step title="Import Dependencies">
+    Start by importing the necessary modules:
+
+    ```python bell_state.py
+    from bloqade import squin
+    from bloqade.pyqrack import StackMemorySimulator
+    ```
+
+    We'll use the **Squin** dialect for circuit construction and **PyQrack** for simulation.
+  </Step>
+
+  <Step title="Define the Circuit">
+    Use the `@squin.kernel` decorator to define your quantum circuit:
+
+    ```python bell_state.py
+    @squin.kernel
+    def bell_state():
+        # Allocate two qubits
+        q0 = squin.qalloc()
+        q1 = squin.qalloc()
+        
+        # Create superposition on first qubit
+        squin.h(q0)
+        
+        # Entangle the qubits
+        squin.cx(q0, q1)
+        
+        # Measure both qubits
+        m0 = squin.measure(q0)
+        m1 = squin.measure(q1)
+        
+        return (m0, m1)
+    ```
+
+    This circuit creates a Bell state |Φ⁺⟩ = (|00⟩ + |11⟩)/√2, where measurements always agree.
+  </Step>
+
+  <Step title="Run the Simulation">
+    Execute the circuit on a quantum simulator:
+
+    ```python bell_state.py
+    # Create a PyQrack simulator
+    simulator = StackMemorySimulator()
+
+    # Run the circuit 1000 times
+    results = simulator.run(bell_state, shots=1000)
+
+    # Analyze results
+    for m0, m1 in results[:5]:  # Show first 5 results
+        print(f"Qubit 0: {m0}, Qubit 1: {m1}")
+    ```
+
+    <Note>
+      For a Bell state, you'll see either `(0, 0)` or `(1, 1)` - the measurements are always correlated!
+    </Note>
+  </Step>
+
+  <Step title="Extract State Vector">
+    Simulators let you inspect the quantum state directly:
+
+    ```python
+    # Get the quantum state before measurement
+    @squin.kernel
+    def bell_state_no_measure():
+        q0 = squin.qalloc()
+        q1 = squin.qalloc()
+        squin.h(q0)
+        squin.cx(q0, q1)
+        return (q0, q1)
+
+    # Run and extract state
+    result = simulator.run(bell_state_no_measure)
+    state_vector = simulator.state
+
+    print("State vector:", state_vector)
+    # Output: [0.707... 0 0 0.707...] representing (|00⟩ + |11⟩)/√2
+    ```
+  </Step>
+</Steps>
+
+## Complete Example
+
+Here's the full working code:
+
+```python complete_example.py
+from bloqade import squin
+from bloqade.pyqrack import StackMemorySimulator
+
+@squin.kernel
+def bell_state():
+    """Create a Bell state: (|00⟩ + |11⟩)/√2"""
+    q0 = squin.qalloc()
+    q1 = squin.qalloc()
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
+    squin.h(q0)        # Hadamard on first qubit
+    squin.cx(q0, q1)   # CNOT with q0 as control
     
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
+    m0 = squin.measure(q0)
+    m1 = squin.measure(q1)
     
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    return (m0, m1)
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+# Simulate
+simulator = StackMemorySimulator()
+results = simulator.run(bell_state, shots=1000)
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+# Count outcomes
+counts = {}
+for m0, m1 in results:
+    outcome = (m0, m1)
+    counts[outcome] = counts.get(outcome, 0) + 1
 
-### Step 3: Go live
+print("Results:", counts)
+# Expected: ~500 (0,0) and ~500 (1,1)
+```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
+## Try More Examples
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="GHZ State" icon="cube" href="/examples/basic-circuits#ghz-state">
+    Three-qubit entanglement
+  </Card>
+  <Card title="Quantum Gates" icon="wand-magic-sparkles" href="/examples/quantum-gates">
+    Explore the full gate library
+  </Card>
+  <Card title="Noise Modeling" icon="wave-pulse" href="/examples/noise-modeling">
+    Add realistic noise to circuits
+  </Card>
+  <Card title="QASM2 Import" icon="file-import" href="/dialects/qasm2">
+    Load existing QASM2 circuits
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+## Next Steps
+
+Now that you've built your first circuit, explore more features:
+
+<CardGroup cols={2}>
+  <Card title="Core Concepts" icon="book" href="/concepts/circuits">
+    Understand circuits, qubits, devices, and tasks
+  </Card>
+  <Card title="Dialects" icon="code" href="/dialects/overview">
+    Learn about QASM2, STIM, Native, and Squin
+  </Card>
+  <Card title="Backends" icon="server" href="/backends/overview">
+    Compare PyQrack, Cirq, and QBraid backends
+  </Card>
+  <Card title="API Reference" icon="terminal" href="/api/device">
+    Explore the complete API documentation
+  </Card>
+</CardGroup>
+
+## Common Patterns
+
+### Multiple Qubits
+
+Allocate multiple qubits at once:
+
+```python
+@squin.kernel
+def multi_qubit():
+    # Allocate 5 qubits
+    qubits = squin.qalloc(5)
+    
+    # Apply Hadamard to all qubits
+    for q in qubits:
+        squin.h(q)
+    
+    # Measure all
+    return [squin.measure(q) for q in qubits]
+```
+
+### Parameterized Circuits
+
+Use Python parameters in your circuits:
+
+```python
+@squin.kernel
+def rotation_circuit(angle: float):
+    q = squin.qalloc()
+    squin.rx(q, angle)  # Rotate by angle
+    return squin.measure(q)
+
+# Run with different angles
+simulator = StackMemorySimulator()
+result_pi_4 = simulator.run(rotation_circuit, args=(3.14159/4,))
+result_pi_2 = simulator.run(rotation_circuit, args=(3.14159/2,))
+```
+
+### Conditional Operations
+
+Perform operations based on measurement results:
+
+```python
+from bloqade.squin import is_one
+
+@squin.kernel
+def conditional_circuit():
+    q0 = squin.qalloc()
+    q1 = squin.qalloc()
+    
+    squin.h(q0)
+    m0 = squin.measure(q0)
+    
+    # Apply X gate only if measurement was |1⟩
+    if is_one(m0):
+        squin.x(q1)
+    
+    return squin.measure(q1)
+```
+
+## Need Help?
+
+<CardGroup cols={2}>
+  <Card title="Examples" icon="lightbulb" href="/examples/basic-circuits">
+    Browse more circuit examples
+  </Card>
+  <Card title="GitHub Issues" icon="github" href="https://github.com/QuEraComputing/bloqade-circuit/issues">
+    Report bugs or request features
+  </Card>
+</CardGroup>

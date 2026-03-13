@@ -1,0 +1,301 @@
+---
+title: "STIM Dialects"
+description: "STIM gate dialects for Clifford circuits, measurements, and noise models"
+---
+
+The STIM dialect system in Bloqade Circuit provides specialized IR dialects for representing stabilizer circuits. STIM dialects enable compilation of quantum circuits to the [STIM](https://github.com/quantumlib/Stim) fast stabilizer circuit simulator format.
+
+## Dialect Organization
+
+STIM operations are organized into four main dialects:
+
+- `stim.gate`: Clifford gates and operations
+- `stim.noise`: Noise channels and error models
+- `stim.collapse`: Measurements and reset operations
+- `stim.auxiliary`: Annotations, detectors, and observables
+
+## Gate Dialect
+
+The `stim.gate` dialect represents Clifford gates supported by STIM.
+
+### Single-Qubit Pauli Gates
+
+```python
+from bloqade.stim.dialects.gate import stmts
+
+# Identity gate
+stmts.Identity(targets=(0,))
+
+# Pauli X, Y, Z gates
+stmts.X(targets=(0, 1, 2))
+stmts.Y(targets=(0,))
+stmts.Z(targets=(1, 2))
+```
+
+Available Pauli gates:
+- `Identity`: I gate
+- `X`: Pauli X gate
+- `Y`: Pauli Y gate
+- `Z`: Pauli Z gate
+
+### Single-Qubit Clifford Gates
+
+```python
+# Hadamard gate
+stmts.H(targets=(0, 1))
+
+# Phase gate (S gate)
+stmts.S(targets=(0,))
+stmts.S(targets=(0,), dagger=True)  # S†
+
+# Square root gates
+stmts.SqrtX(targets=(0,))
+stmts.SqrtY(targets=(1,))
+stmts.SqrtZ(targets=(2,))
+```
+
+Available single-qubit Clifford gates:
+- `H`: Hadamard gate
+- `S`: Phase gate (√Z), emits `S` or `S_DAG`
+- `SqrtX`: √X gate, emits `SQRT_X` or `SQRT_X_DAG`
+- `SqrtY`: √Y gate, emits `SQRT_Y` or `SQRT_Y_DAG`
+- `SqrtZ`: √Z gate, emits `SQRT_Z` or `SQRT_Z_DAG`
+
+All gates support the `dagger` parameter for conjugate transpose.
+
+### Two-Qubit Clifford Gates
+
+```python
+# CNOT gate
+stmts.CX(controls=(0,), targets=(1,))
+stmts.CX(controls=(0, 2), targets=(1, 3))  # Batched
+
+# Controlled-Y and Controlled-Z
+stmts.CY(controls=(0,), targets=(1,))
+stmts.CZ(controls=(0,), targets=(1,))
+
+# SWAP gate
+stmts.Swap(targets=(0, 1))
+```
+
+Available two-qubit gates:
+- `CX`: Controlled-NOT (CNOT)
+- `CY`: Controlled-Y
+- `CZ`: Controlled-Z
+- `Swap`: SWAP gate
+
+### Non-Clifford Gates (Annotated)
+
+Non-Clifford gates are emitted as annotations in STIM format:
+
+```python
+# T gate (emitted as S[T] or S_DAG[T])
+stmts.T(targets=(0,))
+stmts.T(targets=(0,), dagger=True)
+
+# Rotation gates (emitted as I[R_X(theta=...)])
+stmts.Rx(targets=(0,), angle=0.25)  # angle in turns (0.25 = π/2)
+stmts.Ry(targets=(0,), angle=0.125)
+stmts.Rz(targets=(0,), angle=0.5)
+
+# General U3 gate
+stmts.U3(targets=(0,), theta=0.25, phi=0.5, lam=0.75)
+```
+
+Non-Clifford gates:
+- `T`: T gate (π/4 phase gate)
+- `Rx`, `Ry`, `Rz`: Single-qubit rotations
+- `U3`: General single-qubit unitary
+
+<Note>
+Rotation angles are specified in **turns** (fraction of 2π). A turn of 0.25 represents π/2.
+</Note>
+
+## Noise Dialect
+
+The `stim.noise` dialect represents noise channels and error models.
+
+### Single-Qubit Noise
+
+```python
+from bloqade.stim.dialects.noise import stmts
+
+# Depolarizing noise
+stmts.Depolarize1(p=0.01, targets=(0, 1, 2))
+
+# Pauli error channels
+stmts.XError(p=0.001, targets=(0,))
+stmts.YError(p=0.001, targets=(0,))
+stmts.ZError(p=0.001, targets=(0,))
+
+# General Pauli channel
+stmts.PauliChannel1(
+    px=0.001, py=0.001, pz=0.001,
+    targets=(0, 1)
+)
+```
+
+Available single-qubit noise channels:
+- `Depolarize1`: Single-qubit depolarizing channel
+- `XError`: Bit-flip error (X with probability p)
+- `YError`: Y error (Y with probability p)
+- `ZError`: Phase-flip error (Z with probability p)
+- `PauliChannel1`: General single-qubit Pauli channel
+
+### Two-Qubit Noise
+
+```python
+# Two-qubit depolarizing noise
+stmts.Depolarize2(p=0.01, targets=(0, 1))
+
+# Two-qubit Pauli channel (15 probability parameters)
+stmts.PauliChannel2(
+    pix=0.001, piy=0.001, piz=0.001,
+    pxi=0.001, pxx=0.001, pxy=0.001, pxz=0.001,
+    pyi=0.001, pyx=0.001, pyy=0.001, pyz=0.001,
+    pzi=0.001, pzx=0.001, pzy=0.001, pzz=0.001,
+    targets=(0, 1, 2, 3)  # Pairs: (0,1) and (2,3)
+)
+```
+
+### Custom Error Models
+
+```python
+# Qubit loss (non-STIM native, emitted as annotation)
+stmts.QubitLoss(probs=(0.01,), targets=(0, 1))
+
+# Correlated qubit loss
+stmts.CorrelatedQubitLoss(probs=(0.01,), targets=(0, 1, 2))
+
+# Trivial errors for testing
+stmts.TrivialError(probs=(0.5,), targets=(0,))
+stmts.TrivialCorrelatedError(probs=(0.5,), targets=(0, 1))
+```
+
+## Collapse Dialect
+
+The `stim.collapse` dialect handles measurements and resets.
+
+### Single-Qubit Measurements
+
+```python
+from bloqade.stim.dialects.collapse import stmts
+
+# Measurement in Z basis
+stmts.MZ(p=0.01, targets=(0, 1, 2))
+
+# Measurement in X and Y basis
+stmts.MX(p=0.01, targets=(0,))
+stmts.MY(p=0.01, targets=(1,))
+```
+
+The `p` parameter specifies the measurement error probability (e.g., 0.01 = 1% chance of bit flip).
+
+### Pair Measurements
+
+```python
+# Two-qubit Pauli product measurements
+stmts.MXX(p=0.01, targets=(0, 1))
+stmts.MYY(p=0.01, targets=(0, 1))
+stmts.MZZ(p=0.01, targets=(0, 1))
+```
+
+### Pauli Product Measurements
+
+```python
+# General Pauli product measurement
+stmts.PPMeasurement(
+    p=0.01,
+    targets=("X0", "Y1", "Z2")  # Measure X⊗Y⊗Z on qubits 0,1,2
+)
+```
+
+Pauli strings use uppercase Pauli operators followed by qubit indices.
+
+### Reset Operations
+
+```python
+# Reset to |0⟩ (Z basis)
+stmts.RZ(targets=(0, 1, 2))
+
+# Reset to |+⟩ (X basis)
+stmts.RX(targets=(0,))
+
+# Reset to |+i⟩ (Y basis)
+stmts.RY(targets=(1,))
+```
+
+## Auxiliary Dialect
+
+The `stim.auxiliary` dialect provides annotations for detectors, observables, and metadata.
+
+### Detectors
+
+```python
+from bloqade.stim.dialects.auxiliary import stmts
+
+# Record a measurement result for later use
+rec = stmts.GetRecord(id=-1)  # Get most recent measurement
+
+# Define a detector (stabilizer check)
+stmts.Detector(
+    coord=(0.0, 0.0, 0.0),  # Spacetime coordinates
+    targets=(rec,)
+)
+```
+
+### Observable Tracking
+
+```python
+# Include measurement in logical observable
+stmts.ObservableInclude(
+    idx=0,  # Observable index
+    targets=(rec,)
+)
+```
+
+### Timing and Metadata
+
+```python
+# Insert tick marker (time step boundary)
+stmts.Tick()
+
+# Set qubit coordinates
+stmts.QubitCoordinates(
+    coord=(1.0, 2.0),
+    target=0
+)
+```
+
+### Pauli String Construction
+
+```python
+# Create Pauli string for measurements
+pauli_str = stmts.NewPauliString(
+    string=("X", "Y", "Z"),
+    flipped=(False, False, True),  # Sign flips
+    targets=(0, 1, 2)
+)
+```
+
+## STIM Output Format
+
+When emitted to STIM format, dialect operations produce STIM instruction strings:
+
+```stim
+H 0 1 2
+CX 0 1 2 3
+DEPOLARIZE1(0.001) 0 1
+MZ(0.01) 0 1 2
+DETECTOR(0, 0, 0) rec[-3] rec[-2] rec[-1]
+OBSERVABLE_INCLUDE(0) rec[-1]
+TICK
+```
+
+See [STIM Emission](/api/stim/emit) for details on string generation.
+
+## Related
+
+- [STIM Emission](/api/stim/emit): Generating STIM circuit strings
+- [STIM Passes](/api/stim/passes): Compilation passes for STIM
+- [Squin Dialect](/dialects/squin): Source dialect for quantum circuits

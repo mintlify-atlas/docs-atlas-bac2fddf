@@ -1,0 +1,173 @@
+---
+title: Qubit Operations
+description: Functions for creating and managing qubits in Bloqade Circuit
+---
+
+## Overview
+
+Qubit operations provide functions for allocating, resetting, and identifying qubits in Bloqade Circuit. These operations work with both individual qubits and lists of qubits.
+
+## Qubit Type
+
+### `Qubit`
+
+Runtime representation of a qubit.
+
+```python
+from bloqade.types import Qubit
+```
+
+<Note>
+This is the base class of more specific qubit types, such as a reference to a piece of quantum register in some quantum register dialects.
+</Note>
+
+## Functions
+
+### `new`
+
+Allocate a single new qubit.
+
+```python
+from bloqade.qubit import new
+
+def new() -> Qubit
+```
+
+**Returns:**
+- `Qubit`: The newly allocated qubit
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.new()
+    return q
+```
+
+---
+
+### `qalloc`
+
+Allocate a new list of qubits.
+
+```python
+from bloqade.qubit import qalloc
+
+def qalloc(n_qubits: int) -> IList[Qubit, Any]
+```
+
+**Parameters:**
+- `n_qubits` (int): The number of qubits to create
+
+**Returns:**
+- `IList[Qubit, n_qubits]`: A list of qubits
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    # Allocate 3 qubits
+    q = squin.qalloc(3)
+    # Access individual qubits
+    squin.x(q[0])
+    squin.h(q[1])
+    return q
+```
+
+---
+
+### `reset`
+
+Reset a qubit or list of qubits to the zero state.
+
+```python
+from bloqade.qubit import reset
+
+# Single qubit
+def reset(qubit: Qubit) -> None
+
+# Multiple qubits (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.reset(qubits: IList[Qubit, Any]) -> None
+```
+
+**Parameters:**
+- `qubit` (Qubit): The qubit to reset (single qubit version)
+- `qubits` (IList[Qubit, Any]): The list of qubits to reset (broadcast version)
+
+**Returns:**
+- `None`
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(3)
+    
+    # Apply some operations
+    squin.x(q[0])
+    squin.broadcast.h(q)
+    
+    # Reset single qubit
+    squin.reset(q[0])
+    
+    # Reset all qubits
+    squin.broadcast.reset(q)
+```
+
+---
+
+### `get_qubit_id`
+
+Get the global, unique ID of a qubit or list of qubits.
+
+```python
+from bloqade.qubit import get_qubit_id
+
+# Single qubit
+def get_qubit_id(qubit: Qubit) -> int
+
+# Multiple qubits (broadcast)
+from bloqade.qubit.stdlib import broadcast
+def broadcast.get_qubit_id(qubits: IList[Qubit, N]) -> IList[int, N]
+```
+
+**Parameters:**
+- `qubit` (Qubit): The qubit of which you want the ID (single qubit version)
+- `qubits` (IList[Qubit, N]): The list of qubits of which you want the IDs (broadcast version)
+
+**Returns:**
+- `int`: The global, unique ID of the qubit (single qubit version)
+- `IList[int, N]`: The list of global, unique IDs of the qubits (broadcast version)
+
+**Example:**
+
+```python
+from bloqade import squin
+
+@squin.kernel
+def main():
+    q = squin.qalloc(3)
+    
+    # Get ID of a single qubit
+    qid = squin.qubit.get_qubit_id(q[0])
+    
+    # Get IDs of all qubits
+    qids = squin.broadcast.get_qubit_id(q)
+    
+    return qid
+```
+
+## See Also
+
+- [Measurement Operations](/api/qubit/measurement) - Functions for measuring qubits and analyzing results
+- [Circuit Types](/api/types) - Core types used in Bloqade Circuit

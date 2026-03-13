@@ -1,0 +1,91 @@
+---
+title: 'Backends Overview'
+description: 'Explore simulation and execution backends for Bloqade Circuit'
+---
+
+Bloqade Circuit supports multiple backends for executing quantum circuits, each optimized for different use cases and performance requirements.
+
+## Available Backends
+
+<CardGroup cols={3}>
+  <Card title="PyQrack" icon="microchip" href="/backends/pyqrack">
+    High-performance CPU/GPU simulator with dynamic qubit allocation
+  </Card>
+  <Card title="Cirq" icon="circuit-board" href="/backends/cirq">
+    Google's quantum computing framework integration
+  </Card>
+  <Card title="QBraid" icon="cloud" href="/backends/qbraid">
+    Cloud-based QuEra simulator access via QBraid platform
+  </Card>
+</CardGroup>
+
+## Backend Comparison
+
+<CardGroup cols={2}>
+  <Card title="Local Simulation" icon="computer">
+    **PyQrack** and **Cirq** run locally on your hardware
+    - Full control over simulation parameters
+    - No network latency
+    - Hardware-limited resources
+  </Card>
+  <Card title="Cloud Execution" icon="cloud">
+    **QBraid** provides cloud-based execution
+    - Access to powerful remote simulators
+    - Job submission and status tracking
+    - Network-dependent performance
+  </Card>
+</CardGroup>
+
+## Choosing a Backend
+
+### Use PyQrack when:
+- You need high-performance local simulation
+- CPU/GPU acceleration is available
+- Dynamic qubit allocation is required
+- You want to extract state vectors and density matrices
+
+### Use Cirq when:
+- You're integrating with existing Cirq workflows
+- You need to compose circuits with Cirq operations
+- You want bidirectional conversion (Bloqade ↔ Cirq)
+- You're familiar with the Cirq ecosystem
+
+### Use QBraid when:
+- You need access to remote QuEra simulators
+- Local hardware is insufficient
+- You want to submit batch jobs
+- You're using the QBraid platform
+
+## Backend Features
+
+| Feature | PyQrack | Cirq | QBraid |
+|---------|---------|------|--------|
+| Local Execution | ✓ | ✓ | ✗ |
+| GPU Support | ✓ | ✗ | N/A |
+| State Vector Access | ✓ | ✓ | ✗ |
+| Dynamic Qubits | ✓ | ✗ | ✗ |
+| Noise Models | ✓ | ✓ | ✓ |
+| Job Tracking | ✗ | ✗ | ✓ |
+| Circuit Export | ✗ | ✓ | QASM2 |
+
+## Performance Considerations
+
+<Tip>
+  **PyQrack** offers the best performance for local simulation, especially with GPU acceleration enabled via `isOpenCL=True`.
+</Tip>
+
+<Note>
+  **Cirq** integration is ideal for users already invested in the Cirq ecosystem, enabling seamless workflow integration.
+</Note>
+
+<Warning>
+  **QBraid** requires network connectivity and may have queue times depending on simulator availability.
+</Warning>
+
+## Next Steps
+
+Explore each backend's detailed documentation:
+
+- [PyQrack Backend](/backends/pyqrack) - Learn about CPU/GPU simulation options
+- [Cirq Integration](/backends/cirq) - Discover Cirq interoperability
+- [QBraid Platform](/backends/qbraid) - Submit jobs to cloud simulators

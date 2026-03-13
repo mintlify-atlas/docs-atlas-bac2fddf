@@ -1,0 +1,268 @@
+---
+title: Noise
+description: Noise channels for modeling realistic quantum systems
+---
+
+Bloqade Circuit provides noise channels to model realistic quantum systems. These noise operations can be applied to individual qubits or broadcast to multiple qubits.
+
+## Single-Qubit Noise Channels
+
+### depolarize
+
+```python
+def depolarize(p: float, qubit: Qubit) -> None
+```
+
+Apply a depolarizing noise channel to a qubit with probability `p`.
+
+This channel randomly selects one of the Pauli operators X, Y, or Z, each with probability `p/3`, and applies it to the qubit. No operator is applied with probability `1 - p`.
+
+**Parameters:**
+- `p` (float): The total probability that a Pauli operator is applied (0 ≤ p ≤ 1)
+- `qubit` (Qubit): The qubit to which the noise channel is applied
+
+**Example:**
+```python
+from bloqade import squin
+
+@squin.kernel
+def noisy_circuit():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+    squin.depolarize(0.1, q[0])  # 10% depolarizing noise
+    return q
+```
+
+### bit_flip
+
+```python
+def bit_flip(p: float, qubit: Qubit) -> None
+```
+
+Apply a bit flip error channel to a qubit with probability `p`.
+
+This channel applies the X (bit flip) operator with probability `p`. No error occurs with probability `1 - p`.
+
+**Parameters:**
+- `p` (float): Probability of a bit flip error being applied (0 ≤ p ≤ 1)
+- `qubit` (Qubit): The qubit to which the noise channel is applied
+
+**Example:**
+```python
+@squin.kernel
+def bit_flip_example():
+    q = squin.qalloc(1)
+    squin.bit_flip(1.0, q[0])  # Guaranteed bit flip
+    squin.single_qubit_pauli_channel(0.0, 1.0, 0.0, q[0])  # Y gate
+    return squin.measure(q[0])
+```
+
+### single_qubit_pauli_channel
+
+```python
+def single_qubit_pauli_channel(px: float, py: float, pz: float, qubit: Qubit) -> None
+```
+
+Apply a Pauli error channel with weighted probabilities for X, Y, and Z errors.
+
+This channel randomly selects one of the three Pauli operators X, Y, or Z, weighted with the given probabilities. No error is applied with probability `1 - (px + py + pz)`.
+
+**Parameters:**
+- `px` (float): Probability of applying the X operator
+- `py` (float): Probability of applying the Y operator
+- `pz` (float): Probability of applying the Z operator
+- `qubit` (Qubit): The qubit to which the noise channel is applied
+
+**Note:** The sum `px + py + pz` must be ≤ 1.
+
+**Example:**
+```python
+@squin.kernel
+def custom_pauli_noise():
+    q = squin.qalloc(1)
+    squin.h(q[0])
+    # 5% X error, 3% Y error, 2% Z error
+    squin.single_qubit_pauli_channel(0.05, 0.03, 0.02, q[0])
+    return q
+```
+
+### qubit_loss
+
+```python
+def qubit_loss(p: float, qubit: Qubit) -> None
+```
+
+Apply a qubit loss channel to a qubit. The qubit is lost (becomes inactive) with probability `p`.
+
+This models atom loss in neutral atom quantum computers, where atoms can be lost from optical traps.
+
+**Parameters:**
+- `p` (float): Probability of the atom being lost (0 ≤ p ≤ 1)
+- `qubit` (Qubit): The qubit to which the noise channel is applied
+
+**Example:**
+```python
+@squin.kernel
+def loss_example():
+    q = squin.qalloc(1)
+    squin.qubit_loss(1.0, q[0])  # Guaranteed loss
+    return q[0]  # Qubit will be inactive
+```
+
+## Two-Qubit Noise Channels
+
+### depolarize2
+
+```python
+def depolarize2(p: float, control: Qubit, target: Qubit) -> None
+```
+
+Apply a symmetric two-qubit depolarization channel to a pair of qubits.
+
+This channel randomly selects one of the 15 non-identity Pauli products:
+
+`{IX, IY, IZ, XI, XX, XY, XZ, YI, YX, YY, YZ, ZI, ZX, ZY, ZZ}`
+
+each with probability `p/15`. No noise is applied with probability `1 - p`.
+
+**Parameters:**
+- `p` (float): The total probability that a Pauli product is applied (0 ≤ p ≤ 1)
+- `control` (Qubit): The first qubit
+- `target` (Qubit): The second qubit
+
+**Example:**
+```python
+@squin.kernel
+def two_qubit_noise():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    squin.depolarize2(0.05, q[0], q[1])  # 5% two-qubit depolarizing noise
+    return q
+```
+
+### two_qubit_pauli_channel
+
+```python
+def two_qubit_pauli_channel(
+    probabilities: IList[float, Literal[15]], 
+    control: Qubit, 
+    target: Qubit
+) -> None
+```
+
+Apply a Pauli product error with weighted probabilities to a pair of qubits.
+
+This channel randomly selects one of the 15 non-identity Pauli products:
+
+`{IX, IY, IZ, XI, XX, XY, XZ, YI, YX, YY, YZ, ZI, ZX, ZY, ZZ}`
+
+weighted with the corresponding list of probabilities. No error is applied with probability `1 - sum(probabilities)`.
+
+**Parameters:**
+- `probabilities` (IList[float, Literal[15]]): A list of 15 probabilities corresponding to the Pauli products in the order listed above
+- `control` (Qubit): The first qubit
+- `target` (Qubit): The second qubit
+
+**Important:** The order of probabilities must match the order of Pauli products: IX, IY, IZ, XI, XX, XY, XZ, YI, YX, YY, YZ, ZI, ZX, ZY, ZZ.
+
+**Example:**
+```python
+from kirin.dialects import ilist
+
+@squin.kernel
+def custom_two_qubit_noise():
+    q = squin.qalloc(2)
+    squin.h(q[0])
+    squin.cx(q[0], q[1])
+    
+    # Custom probabilities for each Pauli product
+    probs = ilist.IList([0.01] * 15)  # 1% for each error
+    squin.two_qubit_pauli_channel(probs, q[0], q[1])
+    return q
+```
+
+### correlated_qubit_loss
+
+```python
+def correlated_qubit_loss(p: float, qubits: IList[Qubit, Any]) -> None
+```
+
+Apply a correlated qubit loss channel to a group of qubits.
+
+All qubits in the group are lost together with probability `p`. This models correlated loss events where multiple atoms are lost simultaneously.
+
+**Parameters:**
+- `p` (float): Probability of the qubits being lost together (0 ≤ p ≤ 1)
+- `qubits` (IList[Qubit, Any]): The list of qubits to which the correlated noise channel is applied
+
+**Example:**
+```python
+@squin.kernel
+def correlated_loss_example():
+    q = squin.qalloc(5)
+    # First 4 qubits are lost together with 50% probability
+    squin.correlated_qubit_loss(0.5, q[0:4])
+    return q
+```
+
+## Broadcasting Noise Channels
+
+Noise channels can be broadcast to multiple qubits using the `broadcast` module:
+
+```python
+@squin.kernel
+def broadcast_depolarizing():
+    q = squin.qalloc(4)
+    squin.broadcast.h(q)
+    # Apply depolarizing noise to all 4 qubits
+    squin.broadcast.depolarize(0.01, q)
+    return q
+```
+
+For two-qubit noise channels, broadcasting applies the noise to pairs of qubits:
+
+```python
+@squin.kernel
+def broadcast_two_qubit_noise():
+    controls = squin.qalloc(3)
+    targets = squin.qalloc(3)
+    squin.broadcast.cx(controls, targets)
+    # Apply two-qubit depolarizing noise to each pair
+    squin.broadcast.depolarize2(0.05, controls, targets)
+    return targets
+```
+
+For correlated qubit loss on multiple groups:
+
+```python
+from kirin.dialects import ilist
+
+@squin.kernel
+def broadcast_correlated_loss():
+    q = squin.qalloc(6)
+    q1 = q[:3]  # First group
+    q2 = q[3:]  # Second group
+    # Each group has 50% chance of loss (independent)
+    squin.broadcast.correlated_qubit_loss(0.5, ilist.IList([q1, q2]))
+    return q
+```
+
+## Noise Modeling Best Practices
+
+1. **Realistic Error Rates**: Use experimentally measured error rates when modeling real quantum hardware.
+
+2. **Gate-Dependent Noise**: Apply noise after gate operations to model gate errors:
+   ```python
+   @squin.kernel
+   def noisy_gate():
+       q = squin.qalloc(2)
+       squin.cx(q[0], q[1])
+       squin.depolarize2(0.01, q[0], q[1])  # 1% two-qubit gate error
+   ```
+
+3. **Idle Noise**: Apply depolarizing noise to model decoherence during idle periods.
+
+4. **Measurement Noise**: Add bit-flip noise before measurement to model measurement errors.
+
+See [stdlib](/api/squin/stdlib) for more details on the broadcast module.

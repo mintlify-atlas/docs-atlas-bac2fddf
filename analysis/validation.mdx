@@ -1,0 +1,397 @@
+---
+title: Validation Passes
+description: Validate quantum circuits for correctness and detect common errors
+---
+
+Validation passes analyze quantum circuits to detect errors and ensure correctness before execution. These passes catch common mistakes like applying gates to the same qubit multiple times (no-cloning violation) and other circuit invariants.
+
+## Overview
+
+Bloqade provides validation infrastructure built on the Kirin framework's `ValidationPass` system. Validation passes can:
+
+- Detect semantic errors in circuits
+- Enforce quantum mechanical constraints
+- Provide clear error messages with source locations
+- Run as part of a validation suite
+
+## ValidationPass Base Class
+
+All validation passes inherit from `kirin.validation.ValidationPass` and implement:
+
+```python
+from kirin.validation import ValidationPass
+from kirin import ir
+
+class MyValidation(ValidationPass):
+    def name(self) -> str:
+        """Return human-readable name for this pass"""
+        return "My Validation"
+    
+    def get_required_analyses(self) -> list[type]:
+        """Return list of required analysis passes"""
+        return []
+    
+    def run(self, method: ir.Method) -> tuple[Any, list[ir.ValidationError]]:
+        """Run validation and return frame + errors"""
+        # Implement validation logic
+        return frame, errors
+```
+
+## FlatKernelNoCloningValidation
+
+The no-cloning validation ensures that gates and operations don't apply to the same qubit multiple times, which would violate the quantum no-cloning theorem.
+
+### Basic Usage
+
+```python
+from bloqade import squin
+from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningValidation
+
+@squin.kernel
+def bad_circuit():
+    q = squin.qalloc(3)
+    # ERROR: Applies X to q[0] twice
+    squin.broadcast.x([q[0], q[1], q[0]])
+    return q
+
+# Run validation
+_, errors = FlatKernelNoCloningValidation().run(bad_circuit)
+
+if errors:
+    print(f"Found {len(errors)} validation errors:")
+    for error in errors:
+        print(f"  {error}")
+# Output: Gate X applies to the qubits {0} more than once.
+```
+
+### Using ValidationSuite
+
+Multiple validation passes can be run together:
+
+```python
+from kirin.validation import ValidationSuite
+from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningValidation
+
+# Create suite with validation passes
+validation_suite = ValidationSuite([FlatKernelNoCloningValidation])
+
+# Validate a circuit
+result = validation_suite.validate(bad_circuit)
+
+if result.error_count() > 0:
+    print(f"Validation failed with {result.error_count()} errors")
+    result.raise_if_invalid()  # Raises ValidationErrorGroup
+```
+
+### Handling Validation Errors
+
+```python
+import pytest
+from kirin.ir.exception import ValidationErrorGroup
+from kirin.validation import ValidationSuite
+
+validation_suite = ValidationSuite([FlatKernelNoCloningValidation])
+result = validation_suite.validate(circuit)
+
+# Check for errors
+if not result.is_valid():
+    print(f"Circuit has {result.error_count()} errors")
+
+# Raise exception if invalid
+try:
+    result.raise_if_invalid()
+except ValidationErrorGroup as e:
+    print(f"Validation failed: {e}")
+```
+
+## Single-Qubit Gate Validation
+
+The no-cloning validation detects when single-qubit gates are applied to duplicate qubits:
+
+```python
+@squin.kernel  
+def invalid_gates():
+    q = squin.qalloc(3)
+    
+    # ERROR: q[0] appears twice
+    squin.broadcast.x([q[0], q[1], q[0]])
+    
+    # ERROR: q[1] appears twice  
+    squin.broadcast.rx(0.123, [q[1], q[1]])
+    
+    return q
+
+from bloqade.rewrite.passes import AggressiveUnroll
+
+# Must unroll before validation
+AggressiveUnroll(invalid_gates.dialects).fixpoint(invalid_gates)
+
+_, errors = FlatKernelNoCloningValidation().run(invalid_gates)
+print(f"Found {len(errors)} errors")  # 2 errors
+```
+
+Supported single-qubit gates:
+- `X`, `Y`, `Z`
+- `H` (Hadamard)
+- `S`, `T`
+- `Rx`, `Ry`, `Rz` (rotations)
+
+## Controlled Gate Validation
+
+Controlled gates are validated to ensure control and target qubits don't overlap:
+
+```python
+@squin.kernel
+def invalid_controlled():
+    q = squin.qalloc(3)
+    
+    # ERROR: q[2] is both control and target
+    squin.cx(q[2], q[2])
+    
+    # ERROR: q[0] appears in both controls and targets
+    squin.broadcast.cx([q[0], q[1]], [q[0], q[2]])
+    
+    return q
+
+AggressiveUnroll(invalid_controlled.dialects).fixpoint(invalid_controlled)
+_, errors = FlatKernelNoCloningValidation().run(invalid_controlled)
+# Reports errors for duplicate qubit usage
+```
+
+Supported controlled gates:
+- `CX` (CNOT)
+- `CY`
+- `CZ`
+
+## Noise Channel Validation
+
+Noise channels are also validated for no-cloning violations:
+
+### Single-Qubit Noise
+
+```python
+@squin.kernel
+def invalid_noise():
+    q = squin.qalloc(3)
+    
+    # ERROR: q[0] appears twice
+    squin.broadcast.depolarize(0.1, [q[0], q[0]])
+    
+    # ERROR: q[1] appears twice
+    squin.broadcast.pauli_channel(
+        px=0.01, py=0.01, pz=0.01,
+        qubits=[q[1], q[2], q[1]]
+    )
+    
+    return q
+
+AggressiveUnroll(invalid_noise.dialects).fixpoint(invalid_noise)
+
+validation_suite = ValidationSuite([FlatKernelNoCloningValidation])
+result = validation_suite.validate(invalid_noise)
+print(f"Errors: {result.error_count()}")  # 2 errors
+```
+
+Supported single-qubit noise:
+- `Depolarize`
+- `SingleQubitPauliChannel`
+- `QubitLoss`
+
+### Two-Qubit Noise
+
+```python
+@squin.kernel
+def invalid_two_qubit_noise():
+    q = squin.qalloc(2)
+    
+    # ERROR: q[0] used as both control and target
+    squin.broadcast.depolarize2(0.1, [q[0]], [q[0]])
+    
+    return q
+
+AggressiveUnroll(invalid_two_qubit_noise.dialects).fixpoint(invalid_two_qubit_noise)
+
+validation_suite = ValidationSuite([FlatKernelNoCloningValidation])
+result = validation_suite.validate(invalid_two_qubit_noise)
+assert result.error_count() > 0
+```
+
+Supported two-qubit noise:
+- `Depolarize2`
+- `TwoQubitPauliChannel`
+
+### Correlated Qubit Loss
+
+Correlated qubit loss validates that qubits don't appear in multiple groups:
+
+```python
+@squin.kernel
+def invalid_correlated_loss():
+    q = squin.qalloc(3)
+    
+    # ERROR: q[1] appears in both groups
+    squin.broadcast.correlated_qubit_loss(
+        0.1, 
+        [[q[0], q[1]], [q[1], q[2]]]
+    )
+    
+    return q
+
+AggressiveUnroll(invalid_correlated_loss.dialects).fixpoint(invalid_correlated_loss)
+
+validation_suite = ValidationSuite([FlatKernelNoCloningValidation])
+result = validation_suite.validate(invalid_correlated_loss)
+assert result.error_count() == 1
+```
+
+## Prerequisites: Aggressive Unrolling
+
+The no-cloning validation requires circuits to be fully inlined ("flat") before validation:
+
+```python
+from bloqade import squin
+from bloqade.rewrite.passes import AggressiveUnroll
+from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningValidation
+
+@squin.kernel
+def my_circuit():
+    q = squin.qalloc(5)
+    # Circuit operations
+    return q
+
+# REQUIRED: Unroll loops and inline calls
+AggressiveUnroll(my_circuit.dialects).fixpoint(my_circuit)
+
+# NOW run validation
+_, errors = FlatKernelNoCloningValidation().run(my_circuit)
+```
+
+The `AggressiveUnroll` pass:
+- Unrolls all loops
+- Inlines function calls
+- Flattens the circuit to a sequence of concrete operations
+
+## Integration with Circuit Compilation
+
+Validation passes can be integrated into compilation pipelines:
+
+```python
+from bloqade.gemini.logical.group import LogicalGroup
+from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningValidation
+
+# LogicalGroup automatically includes FlatKernelNoCloningValidation
+# in its validation suite during compilation
+logical_group = LogicalGroup()
+logical_group.validate(circuit)  # Runs no-cloning validation
+```
+
+## Implementation Details
+
+The `FlatKernelNoCloningValidation` pass:
+
+1. **Uses AddressAnalysis**: Tracks global qubit addresses through the circuit
+2. **Implements Forward Analysis**: Walks through circuit statements
+3. **Detects Duplicates**: Checks for repeated addresses in each operation
+4. **Collects Errors**: Accumulates validation errors with source locations
+5. **Supports Multiple Dialects**: Registers handlers for gates and noise operations
+
+### Internal Analysis Class
+
+The validation uses an internal `_FlatKernelNoCloningAnalysis` class:
+
+```python
+class _FlatKernelNoCloningAnalysis(Forward[EmptyLattice]):
+    """Simple no-cloning validation for kernels that have been aggressively inlined."""
+    
+    keys = ("validate.nocloning.flatkernel",)
+    lattice = EmptyLattice
+    _address_frame: ForwardFrame[Address] | None = None
+    
+    def collect_errors(self, stmt: ir.Statement, addresses: list[int]):
+        seen = set()
+        duplicates = set()
+        
+        for addr in addresses:
+            if addr in seen:
+                duplicates.add(addr)
+            else:
+                seen.add(addr)
+        
+        self.add_validation_error(
+            stmt,
+            ir.ValidationError(
+                stmt,
+                f"Gate {stmt.name.upper()} applies to the qubits {duplicates} more than once.",
+            ),
+        )
+```
+
+### Source Code References
+
+- Main validation pass: `src/bloqade/analysis/validation/simple_nocloning/validation.py:55`
+- Internal analysis: `src/bloqade/analysis/validation/simple_nocloning/validation.py:13`
+- Gate validation: `src/bloqade/squin/analysis/validation/simple_nocloning/impls.py:10`
+- Noise validation: `src/bloqade/squin/analysis/validation/simple_nocloning/impls.py:71`
+
+## Writing Custom Validation Passes
+
+You can create custom validation passes by following this pattern:
+
+```python
+from dataclasses import dataclass, field
+from kirin import ir
+from kirin.validation import ValidationPass
+from kirin.analysis import Forward
+from bloqade.analysis.address import AddressAnalysis
+
+class _MyAnalysis(Forward[...]):
+    """Internal analysis implementation"""
+    
+    keys = ("validate.my_check",)
+    
+    def eval_fallback(self, frame, node):
+        # Implement validation logic
+        pass
+    
+    def collect_errors(self, stmt, message):
+        self.add_validation_error(
+            stmt,
+            ir.ValidationError(stmt, message)
+        )
+
+@dataclass
+class MyValidation(ValidationPass):
+    _analysis: _MyAnalysis = field(init=False)
+    
+    def name(self) -> str:
+        return "My Custom Validation"
+    
+    def get_required_analyses(self) -> list[type]:
+        return [AddressAnalysis]  # If needed
+    
+    def run(self, method: ir.Method):
+        analysis = _MyAnalysis(method.dialects)
+        frame, _ = analysis.run(method)
+        errors = analysis.get_validation_errors()
+        return frame, errors
+```
+
+Register dialect-specific handlers:
+
+```python
+from kirin import interp
+from bloqade.squin import gate
+
+@gate.dialect.register(key="validate.my_check")
+class _MyGateHandlers(interp.MethodTable):
+    @interp.impl(gate.stmts.X)
+    def handle_x_gate(self, interp_, frame, stmt):
+        # Validation logic for X gates
+        pass
+```
+
+## See Also
+
+- [Address Analysis](/analysis/validation) - Qubit address tracking
+- [Fidelity Analysis](/analysis/fidelity) - Gate fidelity and noise tracking
+- [Aggressive Unroll](/api/stim/passes) - Circuit unrolling pass
