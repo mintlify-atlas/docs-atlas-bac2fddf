@@ -1,0 +1,162 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Bloqade Circuit",
+  "projectDescription": "Circuit eDSLs for neutral atom quantum computing with support for QASM2, STIM, and multiple simulation backends.",
+  "theme": "aspen",
+  "primaryColor": "#f41c7c",
+  "lightColor": "#1c1434",
+  "darkColor": "#fc7cbc",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/circuits",
+              "concepts/qubits",
+              "concepts/devices",
+              "concepts/tasks"
+            ]
+          },
+          {
+            "group": "Dialects",
+            "pages": [
+              "dialects/overview",
+              "dialects/qasm2",
+              "dialects/stim",
+              "dialects/native",
+              "dialects/squin"
+            ]
+          },
+          {
+            "group": "Backends",
+            "pages": [
+              "backends/overview",
+              "backends/pyqrack",
+              "backends/cirq",
+              "backends/qbraid"
+            ]
+          },
+          {
+            "group": "Analysis & Validation",
+            "pages": [
+              "analysis/fidelity",
+              "analysis/validation"
+            ]
+          },
+          {
+            "group": "Examples",
+            "pages": [
+              "examples/basic-circuits",
+              "examples/quantum-gates",
+              "examples/noise-modeling",
+              "examples/backend-usage"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core",
+            "pages": [
+              "api/device",
+              "api/task",
+              "api/types"
+            ]
+          },
+          {
+            "group": "Qubits",
+            "pages": [
+              "api/qubit/operations",
+              "api/qubit/measurement"
+            ]
+          },
+          {
+            "group": "QASM2",
+            "pages": [
+              "api/qasm2/parse",
+              "api/qasm2/emit",
+              "api/qasm2/dialects"
+            ]
+          },
+          {
+            "group": "STIM",
+            "pages": [
+              "api/stim/dialects",
+              "api/stim/emit",
+              "api/stim/passes"
+            ]
+          },
+          {
+            "group": "Squin",
+            "pages": [
+              "api/squin/gates",
+              "api/squin/noise",
+              "api/squin/stdlib"
+            ]
+          },
+          {
+            "group": "Native",
+            "pages": [
+              "api/native/dialects",
+              "api/native/stdlib"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "QASM2 dialect with parser and extensions",
+    "STIM dialect for stabilizer circuits",
+    "Squin native quantum circuit eDSL",
+    "PyQrack backend for CPU/GPU simulation",
+    "Cirq integration for quantum circuits",
+    "Fidelity analysis and validation tools",
+    "Noise modeling and quantum error channels",
+    "Device abstraction for simulators and hardware"
+  ],
+  "publicApiSurface": [
+    "bloqade.device.AbstractDevice",
+    "bloqade.device.AbstractRemoteDevice",
+    "bloqade.device.AbstractSimulatorDevice",
+    "bloqade.task.AbstractTask",
+    "bloqade.task.BatchFuture",
+    "bloqade.qasm2.loads",
+    "bloqade.qasm2.loadfile",
+    "bloqade.qasm2.parse",
+    "bloqade.qasm2.emit",
+    "bloqade.stim.parse.loads",
+    "bloqade.stim.emit",
+    "bloqade.squin.kernel",
+    "bloqade.squin.gate",
+    "bloqade.squin.noise",
+    "bloqade.squin.qalloc",
+    "bloqade.squin.measure",
+    "bloqade.squin.h",
+    "bloqade.squin.x",
+    "bloqade.squin.y",
+    "bloqade.squin.z",
+    "bloqade.squin.cx",
+    "bloqade.squin.rx",
+    "bloqade.squin.ry",
+    "bloqade.squin.rz",
+    "bloqade.native.dialect",
+    "bloqade.native.kernel",
+    "bloqade.pyqrack.device",
+    "bloqade.cirq_utils.emit",
+    "bloqade.qbraid"
+  ]
+}
